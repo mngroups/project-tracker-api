@@ -44,6 +44,7 @@ const toListItem = (row: ProjectRow, c: Counts): ProjectListItem => ({
   milestone_count: c.milestoneCount,
   milestone_done_count: c.milestoneDone,
   awaiting_approval_count: c.awaitingCount,
+  pm_name: row.pmName,
   updated_at: row.updatedAt.toISOString(),
 });
 
@@ -111,6 +112,7 @@ export function createProjectsService(repo: ProjectsRepository) {
     ...(body.health !== undefined && { health: body.health }),
     ...(body.start_date !== undefined && { startDate: body.start_date }),
     ...(body.target_date !== undefined && { targetDate: body.target_date }),
+    ...(body.pm_name !== undefined && { pmName: body.pm_name }),
   });
 
   return {

@@ -51,6 +51,7 @@ const feListItem = z.object({
   milestone_count: z.number(),
   milestone_done_count: z.number(),
   awaiting_approval_count: z.number(),
+  pm_name: z.string().nullable(),
   updated_at: z.string(),
 });
 const feProject = feListItem.extend({
@@ -115,6 +116,23 @@ describe("projects routes", () => {
       is_overdue: false,
       completed_at: null,
     });
+  });
+
+  it("stores the PM name: returned in detail and list, patched, blanked to null, max 100", async () => {
+    const id = await makeProject({ pm_name: "  Rina Novita  " });
+    expect((await get(pm, `/v1/projects/${id}`)).json().data.pm_name).toBe("Rina Novita");
+    expect(feList.parse((await get(pm, "/v1/projects")).json().data).items[0]?.pm_name).toBe(
+      "Rina Novita"
+    );
+    expect((await patch(pm, id, { pm_name: "Budi" })).json().data.pm_name).toBe("Budi");
+    expect((await patch(pm, id, { pm_name: "" })).json().data.pm_name).toBeNull();
+    await patch(pm, id, { pm_name: "Budi" });
+    expect((await patch(pm, id, { pm_name: null })).json().data.pm_name).toBeNull();
+    expect((await patch(pm, id, { pm_name: "x".repeat(101) })).statusCode).toBe(422);
+    expect(
+      (await create(pm, { code: "P2", name: "n", pm_name: "" })).json().data.pm_name
+    ).toBeNull();
+    expect((await create(pm, { code: "P3", name: "n" })).json().data.pm_name).toBeNull();
   });
 
   it("rejects a duplicate code with 409 and a target before the start with 422", async () => {

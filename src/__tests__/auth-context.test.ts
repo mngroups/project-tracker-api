@@ -1,5 +1,5 @@
 import type { AuthUser } from "@mono/server-kit";
-import { callerOf } from "../auth-context.js";
+import { callerOf, roleLabelOf } from "../auth-context.js";
 import { PERMISSIONS } from "../permissions.js";
 import { ORG_A } from "./helpers.js";
 
@@ -64,5 +64,23 @@ describe("callerOf", () => {
     expect(callerOf(user([], { claims: { preferred_username: "b" } })).userName).toBe("b");
     expect(callerOf(user([])).userName).toBe("u-1");
     expect(callerOf(user([])).userId).toBe("u-1");
+  });
+});
+
+describe("roleLabelOf", () => {
+  it("maps permissions to a label, first match wins", () => {
+    expect(roleLabelOf(["project:all"])).toBe("Project Manager");
+    expect(roleLabelOf([PERMISSIONS.manage, PERMISSIONS.milestoneApprove])).toBe("Project Manager");
+    expect(roleLabelOf(MEMBER)).toBe("Tim");
+    expect(roleLabelOf(CLIENT)).toBe("Klien");
+    expect(roleLabelOf([PERMISSIONS.view])).toBe("Anggota");
+    expect(roleLabelOf([])).toBe("Anggota");
+  });
+
+  it("is set on the caller", () => {
+    expect(callerOf(user(["project:all"])).roleLabel).toBe("Project Manager");
+    expect(callerOf(user(MEMBER)).roleLabel).toBe("Tim");
+    expect(callerOf(user(CLIENT)).roleLabel).toBe("Klien");
+    expect(callerOf(user([PERMISSIONS.view])).roleLabel).toBe("Anggota");
   });
 });

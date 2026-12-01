@@ -47,6 +47,7 @@ export const projects = pgTable(
     code: varchar("code", { length: 20 }).notNull(),
     name: varchar("name", { length: 150 }).notNull(),
     description: varchar("description", { length: 2000 }).notNull().default(""),
+    pmName: varchar("pm_name", { length: 100 }),
     status: text("status", { enum: PROJECT_STATUSES }).notNull().default("planning"),
     health: text("health", { enum: PROJECT_HEALTHS }).notNull().default("on_track"),
     startDate: date("start_date", { mode: "string" }),

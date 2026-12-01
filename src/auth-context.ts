@@ -11,7 +11,18 @@ export type Caller = {
   orgId: string;
   canSeeInternal: boolean;
   canManage: boolean;
+  /** Display label of the caller's role, e.g. for the activity feed and notes. */
+  roleLabel: string;
 };
+
+/** Role label from permissions; first match wins. `project:all` grants everything. */
+export function roleLabelOf(permissions: readonly string[]): string {
+  const granted = new Set(permissions);
+  if (isGranted(granted, PERMISSIONS.manage)) return "Project Manager";
+  if (isGranted(granted, PERMISSIONS.internalView)) return "Tim";
+  if (isGranted(granted, PERMISSIONS.milestoneApprove)) return "Klien";
+  return "Anggota";
+}
 
 /** Every query is scoped to `orgId`: never read or write outside it. */
 export function callerOf(user: AuthUser | null | undefined): Caller {
@@ -24,6 +35,7 @@ export function callerOf(user: AuthUser | null | undefined): Caller {
       (typeof name === "string" && name) || (typeof username === "string" && username) || user.id,
     orgId: user.orgId,
     canManage,
+    roleLabel: roleLabelOf([...user.permissions]),
     canSeeInternal: canManage || isGranted(user.permissions, PERMISSIONS.internalView),
   };
 }

@@ -47,6 +47,7 @@ export const projectListItemSchema = z.object({
   milestone_count: z.number(),
   milestone_done_count: z.number(),
   awaiting_approval_count: z.number(),
+  pm_name: z.string().nullable(),
   updated_at: timestamp,
 });
 
@@ -88,6 +89,12 @@ const projectFields = z.object({
   health: z.enum(PROJECT_HEALTHS),
   start_date: date.nullable(),
   target_date: date.nullable(),
+  pm_name: z
+    .string()
+    .trim()
+    .max(100)
+    .nullable()
+    .transform((v) => v || null),
 });
 
 const targetNotBeforeStart = (v: { start_date?: string | null; target_date?: string | null }) =>
