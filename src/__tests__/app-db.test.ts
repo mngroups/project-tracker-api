@@ -1,6 +1,8 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
+import { sql } from "drizzle-orm";
 import { buildApp } from "../app.js";
 import { createDb } from "../db/client.js";
+import { createTestDb } from "./db.js";
 import { startTestIssuer, testEnv } from "./helpers.js";
 
 let issuer: DevIssuer;
@@ -27,5 +29,26 @@ describe("buildApp with an unreachable database", () => {
     expect(ready.json().data).toEqual({ checks: { db: "fail" } });
     await app.close();
     expect(closed).toBe(true);
+  });
+});
+
+describe("client-experience tables", () => {
+  it("exist after migrate and start empty", async () => {
+    const { db, close } = await createTestDb();
+    for (const table of [
+      "activities",
+      "project_views",
+      "project_notes",
+      "progress_snapshots",
+      "weekly_updates",
+    ]) {
+      const res = (await db.execute(
+        sql.raw(`select count(*)::int as n from ${table}`)
+      )) as unknown as {
+        rows: { n: number }[];
+      };
+      expect(res.rows[0]?.n).toBe(0);
+    }
+    await close();
   });
 });
