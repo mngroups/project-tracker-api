@@ -5,6 +5,7 @@ export const CLIENT_ID = "project-tracker";
 export const ORG_A = "00000000-0000-4000-8000-00000000000a";
 export const ORG_B = "00000000-0000-4000-8000-00000000000b";
 export const CLIENT_SECRET = "dev-secret";
+export const CRON_TEST_SECRET = "cron-test-secret-0123456789";
 export const REDIRECT = "http://localhost:3000/auth/callback";
 
 export async function startTestIssuer(): Promise<DevIssuer> {
@@ -33,6 +34,7 @@ export function testEnv(issuer: string, overrides: Record<string, string> = {}):
     AUTH_ISSUER: issuer,
     AUTH_CLIENT_ID: CLIENT_ID,
     AUTH_CLIENT_SECRET: CLIENT_SECRET,
+    CRON_SECRET: CRON_TEST_SECRET,
     S3_BUCKET: "monexa-test",
     S3_REGION: "us-east-1",
     S3_ACCESS_KEY_ID: "test",

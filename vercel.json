@@ -3,5 +3,9 @@
   "installCommand": "NPMRC_PATH=/tmp/.npmrc sh scripts/write-npmrc.sh && NPM_CONFIG_USERCONFIG=/tmp/.npmrc pnpm install --frozen-lockfile",
   "buildCommand": "sh scripts/vercel-build.sh",
   "outputDirectory": "public",
+  "crons": [
+    { "path": "/internal/cron/daily", "schedule": "5 16 * * *" },
+    { "path": "/internal/cron/weekly", "schedule": "0 0 * * 1" }
+  ],
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
 }

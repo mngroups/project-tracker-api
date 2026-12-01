@@ -47,6 +47,9 @@ export const envSchema = z
     RATE_LIMIT_MAX: int(300),
     LOGIN_RATE_LIMIT_MAX: int(10),
 
+    // Bearer secret Vercel Cron sends to /internal/cron/*.
+    CRON_SECRET: z.string().min(16),
+
     S3_BUCKET: z.string().min(1),
     S3_REGION: z.string().min(1),
     S3_ENDPOINT: z.url().optional(),

@@ -12,6 +12,7 @@ export const OPENAPI_ENV = {
   AUTH_ISSUER: "http://127.0.0.1:9000",
   AUTH_CLIENT_ID: "openapi",
   AUTH_CLIENT_SECRET: "openapi",
+  CRON_SECRET: "openapi-cron-secret",
   S3_BUCKET: "openapi",
   S3_REGION: "us-east-1",
 } satisfies NodeJS.ProcessEnv;

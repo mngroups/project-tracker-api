@@ -30,6 +30,11 @@ import { projectAttachmentRoutes } from "./features/attachments/project-routes.j
 import { createAttachmentsRepository } from "./features/attachments/repository.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
 import { createAttachmentsService } from "./features/attachments/service.js";
+import { cronRoutes } from "./features/cron/routes.js";
+import { createInsightsRepository } from "./features/insights/repository.js";
+import { insightsRoutes } from "./features/insights/routes.js";
+import { createInsightsService } from "./features/insights/service.js";
+import { takeDailySnapshots, witaToday } from "./features/insights/snapshots.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
 import { createMilestonesService } from "./features/milestones/service.js";
@@ -188,6 +193,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       projectsRepo,
       activity
     ),
+  });
+
+  await app.register(insightsRoutes, {
+    service: createInsightsService(createInsightsRepository(opts.db), projectsRepo),
+  });
+  await app.register(cronRoutes, {
+    secret: env.CRON_SECRET,
+    jobs: {
+      daily: () => takeDailySnapshots(opts.db, witaToday()),
+      // Task 6 swaps in the weekly update generator.
+      weekly: async () => 0,
+    },
   });
 
   const { closeDb } = opts;

@@ -9,6 +9,7 @@ const minimal = {
   AUTH_ISSUER: "http://localhost:9000",
   AUTH_CLIENT_ID: "monexa-app",
   AUTH_CLIENT_SECRET: "dev-secret",
+  CRON_SECRET: "dev-cron-secret-0123456789",
   S3_BUCKET: "monexa-dev",
   S3_REGION: "us-east-1",
 };
