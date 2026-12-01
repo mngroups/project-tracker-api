@@ -22,6 +22,7 @@ docker compose up -d         # Postgres :5433, RustFS (S3) :9002 (console :9003)
 pnpm dev:issuer              # stand-in for the central auth service on :9000 (skip it when monexa-auth runs: same port)
 cp .env.example .env
 pnpm db:migrate
+pnpm db:seed                  # optional demo data; set SEED_ORG_ID (id of "PT Contoh Klien" in monexa-auth) in .env
 pnpm dev                     # http://localhost:8080
 ```
 
