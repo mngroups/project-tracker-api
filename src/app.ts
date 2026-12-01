@@ -24,6 +24,8 @@ import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
 import { createActivityRecorder } from "./features/activities/recorder.js";
 import { createActivitiesRepository } from "./features/activities/repository.js";
+import { activityRoutes } from "./features/activities/routes.js";
+import { createActivitiesService } from "./features/activities/service.js";
 import { projectAttachmentRoutes } from "./features/attachments/project-routes.js";
 import { createAttachmentsRepository } from "./features/attachments/repository.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
@@ -147,8 +149,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     allowedTypes: env.UPLOAD_ALLOWED_TYPES,
   });
 
-  const activity = createActivityRecorder(createActivitiesRepository(opts.db));
+  const activitiesRepo = createActivitiesRepository(opts.db);
+  const activity = createActivityRecorder(activitiesRepo);
   const projectsRepo = createProjectsRepository(opts.db);
+  await app.register(activityRoutes, {
+    service: createActivitiesService(activitiesRepo, projectsRepo),
+  });
   const milestonesRepo = createMilestonesRepository(opts.db);
   await app.register(projectRoutes, { service: createProjectsService(projectsRepo, activity) });
   await app.register(milestoneRoutes, {
