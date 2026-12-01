@@ -2,10 +2,38 @@ import { and, count, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { type ActivityRow, activities, projects, projectViews } from "../../db/schema/index.js";
 
+const noteActivity = (orgId: string, projectId: string, noteId: string) =>
+  and(
+    eq(activities.orgId, orgId),
+    eq(activities.projectId, projectId),
+    eq(activities.type, "note_posted"),
+    sql`${activities.payload}->>'note_id' = ${noteId}`
+  );
+
 export function createActivitiesRepository(db: Db) {
   return {
     async insert(values: typeof activities.$inferInsert): Promise<void> {
       await db.insert(activities).values(values);
+    },
+
+    /** Keeps a note's activity excerpt in step with the edited note. */
+    async updateNoteExcerpt(
+      orgId: string,
+      projectId: string,
+      noteId: string,
+      excerpt: string
+    ): Promise<void> {
+      await db
+        .update(activities)
+        .set({
+          payload: sql`jsonb_set(${activities.payload}, '{excerpt}', ${JSON.stringify(excerpt)}::jsonb)`,
+        })
+        .where(noteActivity(orgId, projectId, noteId));
+    },
+
+    /** Removes the activity of a deleted note. */
+    async deleteForNote(orgId: string, projectId: string, noteId: string): Promise<void> {
+      await db.delete(activities).where(noteActivity(orgId, projectId, noteId));
     },
 
     /** Newest first. Internal rows are excluded unless `includeInternal`. */

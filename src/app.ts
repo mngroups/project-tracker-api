@@ -164,7 +164,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createMilestonesService(milestonesRepo, projectsRepo, activity),
   });
   await app.register(noteRoutes, {
-    service: createNotesService(createNotesRepository(opts.db), projectsRepo, activity),
+    service: createNotesService(
+      createNotesRepository(opts.db),
+      projectsRepo,
+      activity,
+      activitiesRepo
+    ),
   });
   await app.register(taskRoutes, {
     service: createTasksService(

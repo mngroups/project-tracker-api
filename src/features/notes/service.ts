@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { ProjectNoteRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
+import type { ActivitiesRepository } from "../activities/repository.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import { MESSAGES as PROJECT_MESSAGES } from "../projects/service.js";
 import type { NotesRepository } from "./repository.js";
@@ -12,14 +13,18 @@ export const MESSAGES = {
   locked: "Catatan hanya dapat diubah oleh penulisnya dalam 24 jam",
 } as const;
 
+const EXCERPT_LENGTH = 140;
 export const EDIT_WINDOW_MS = 24 * 60 * 60_000;
 
 /** Business logic: no Fastify, no SQL. */
 export function createNotesService(
   repo: NotesRepository,
   projects: ProjectsRepository,
-  activity: ActivityRecorder
+  activity: ActivityRecorder,
+  activities: ActivitiesRepository
 ) {
+  const excerptOf = (body: string) => body.slice(0, EXCERPT_LENGTH);
+
   const canEdit = (caller: Caller, row: ProjectNoteRow) =>
     row.authorId === caller.userId && Date.now() - row.createdAt.getTime() < EDIT_WINDOW_MS;
 
@@ -65,18 +70,26 @@ export function createNotesService(
         body,
       });
       await projects.touch(caller.orgId, projectId);
-      await activity.record(caller, { projectId, type: "note_posted", isInternal: false });
+      await activity.record(caller, {
+        projectId,
+        type: "note_posted",
+        isInternal: false,
+        payload: { note_id: row.id, excerpt: excerptOf(row.body) },
+      });
       return toItem(caller, row);
     },
 
     async update(caller: Caller, projectId: string, id: string, body: string): Promise<NoteItem> {
       await mustEditable(caller, projectId, id);
-      return toItem(caller, await repo.updateBody(caller.orgId, id, body));
+      const row = await repo.updateBody(caller.orgId, id, body);
+      await activities.updateNoteExcerpt(caller.orgId, projectId, id, excerptOf(row.body));
+      return toItem(caller, row);
     },
 
     async remove(caller: Caller, projectId: string, id: string): Promise<null> {
       await mustEditable(caller, projectId, id);
       await repo.remove(caller.orgId, id);
+      await activities.deleteForNote(caller.orgId, projectId, id);
       return null;
     },
   };

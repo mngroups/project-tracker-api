@@ -65,6 +65,21 @@ describe("notes", () => {
     expect(rows[0]).toMatchObject({ isInternal: false, actorRole: "Project Manager" });
   });
 
+  it("records note_id and a 140-char excerpt, kept in sync on edit and delete", async () => {
+    const created = (await post(pm, { body: "a".repeat(300) })).json().data;
+    const feed = () => db.select().from(activities).where(eq(activities.type, "note_posted"));
+    let rows = await feed();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.payload).toEqual({ note_id: created.id, excerpt: "a".repeat(140) });
+    const url = `/v1/projects/${projectId}/notes/${created.id}`;
+    await app.inject({ method: "PATCH", url, headers: bearer(pm), payload: { body: "edited" } });
+    rows = await feed();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.payload).toEqual({ note_id: created.id, excerpt: "edited" });
+    await app.inject({ method: "DELETE", url, headers: bearer(pm) });
+    expect(await feed()).toHaveLength(0);
+  });
+
   it("rejects empty and 1001-char bodies (422 app-wide)", async () => {
     expect((await post(pm, { body: "   " })).statusCode).toBe(422);
     expect((await post(pm, { body: "x".repeat(1001) })).statusCode).toBe(422);
