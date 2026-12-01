@@ -38,7 +38,9 @@ export function createTasksService(
   }
 
   const fields = (body: Partial<CreateTaskBody>) => ({
-    ...(body.assignee_name !== undefined && { assigneeName: body.assignee_name }),
+    ...(body.assignee_name !== undefined && {
+      assigneeName: body.assignee_name,
+    }),
     ...(body.due_date !== undefined && { dueDate: body.due_date }),
     ...(body.is_internal !== undefined && { isInternal: body.is_internal }),
   });
@@ -48,12 +50,21 @@ export function createTasksService(
     if (before.status === after.status) return;
     const reached = after.status === "done";
     if (!reached && before.status !== "done") return;
+    const milestone = await milestones.findInProject(
+      caller.orgId,
+      after.projectId,
+      after.milestoneId
+    );
     await activity.record(caller, {
       projectId: after.projectId,
       milestoneId: after.milestoneId,
       type: reached ? "task_completed" : "task_reopened",
       isInternal: after.isInternal,
-      payload: { task_id: after.id, title: after.title },
+      payload: {
+        task_id: after.id,
+        title: after.title,
+        milestone_title: milestone?.title ?? null,
+      },
     });
   }
 

@@ -67,13 +67,23 @@ describe("seedDemo", () => {
       ].sort()
     );
     const [mobile] = await db.select().from(projects).where(eq(projects.code, "PRO-02"));
-    expect(mobile).toMatchObject({ name: "Aplikasi Mobile Field Ops", health: "at_risk" });
+    expect(mobile).toMatchObject({
+      name: "Aplikasi Mobile Field Ops",
+      health: "at_risk",
+    });
 
     const acts = await db.select().from(activities).where(eq(activities.projectId, portal.id));
     expect(
       acts.filter((a) => NOW.getTime() - a.createdAt.getTime() < 6 * 3600_000).length
     ).toBeGreaterThanOrEqual(4);
     expect(acts.some((a) => a.isInternal)).toBe(true);
+    const completions = acts.filter((a) => a.type === "task_completed");
+    expect(completions.length).toBeGreaterThan(0);
+    for (const c of completions) {
+      expect(ms.map((m) => m.title)).toContain(
+        (c.payload as { milestone_title?: string }).milestone_title
+      );
+    }
     expect((await db.select().from(tasks)).some((t) => t.isInternal)).toBe(true);
     expect((await db.select().from(projectViews)).length).toBe(0);
     const notes = await db.select().from(projectNotes);

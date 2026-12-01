@@ -36,7 +36,12 @@ type MilestoneSeed = {
   title: string;
   status: "pending" | "in_progress" | "awaiting_approval" | "approved";
   dueOffset: number;
-  tasks: { title: string; done: boolean; internal?: boolean; assignee?: string }[];
+  tasks: {
+    title: string;
+    done: boolean;
+    internal?: boolean;
+    assignee?: string;
+  }[];
 };
 
 type ProjectSeed = {
@@ -76,9 +81,17 @@ const PROJECTS: ProjectSeed[] = [
         status: "awaiting_approval",
         dueOffset: 4,
         tasks: [
-          { title: "Mockup halaman dashboard", done: true, assignee: ANDI.name },
+          {
+            title: "Mockup halaman dashboard",
+            done: true,
+            assignee: ANDI.name,
+          },
           { title: "Prototipe alur login", done: true, assignee: ANDI.name },
-          { title: "Panduan gaya warna & tipografi", done: true, assignee: ANDI.name },
+          {
+            title: "Panduan gaya warna & tipografi",
+            done: true,
+            assignee: ANDI.name,
+          },
           { title: "Revisi internal palet warna", done: false, internal: true },
         ],
       },
@@ -129,7 +142,11 @@ const PROJECTS: ProjectSeed[] = [
         status: "in_progress",
         dueOffset: 5,
         tasks: [
-          { title: "Sinkronisasi data offline", done: false, assignee: ANDI.name },
+          {
+            title: "Sinkronisasi data offline",
+            done: false,
+            assignee: ANDI.name,
+          },
           { title: "Formulir laporan harian", done: true },
           { title: "Risiko jadwal integrasi GPS", done: false, internal: true },
         ],
@@ -182,7 +199,7 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
       }
 
       const msIds = new Map<string, string>();
-      const taskRefs = new Map<string, { id: string; title: string }>();
+      const taskRefs = new Map<string, { id: string; title: string; milestoneTitle: string }>();
       for (const [mi, m] of seed.milestones.entries()) {
         const decided = m.status === "approved";
         const [ms] = await tx
@@ -195,7 +212,11 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
             dueDate: addDays(today, m.dueOffset),
             status: m.status,
             ...(decided
-              ? { decidedBy: BUDI.id, decidedByName: BUDI.name, decidedAt: dayAgo(2) }
+              ? {
+                  decidedBy: BUDI.id,
+                  decidedByName: BUDI.name,
+                  decidedAt: dayAgo(2),
+                }
               : {}),
           })
           .returning({ id: milestones.id });
@@ -215,7 +236,11 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
               isInternal: t.internal ?? false,
             })
             .returning({ id: tasks.id });
-          taskRefs.set(t.title, { id: (row as { id: string }).id, title: t.title });
+          taskRefs.set(t.title, {
+            id: (row as { id: string }).id,
+            title: t.title,
+            milestoneTitle: m.title,
+          });
         }
       }
 
@@ -233,7 +258,11 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
         actor,
         at,
         internal,
-        payload: { task_id: taskRefs.get(title)?.id ?? randomUUID(), title },
+        payload: {
+          task_id: taskRefs.get(title)?.id ?? randomUUID(),
+          title,
+          milestone_title: taskRefs.get(title)?.milestoneTitle ?? null,
+        },
       });
 
       if (seed.code === "PRO-01") {
@@ -284,7 +313,10 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
             type: "note_posted",
             actor: RINA,
             at: ago(2),
-            payload: { note_id: noteId, excerpt: `${NOTE_BODY.slice(0, 80)}...` },
+            payload: {
+              note_id: noteId,
+              excerpt: `${NOTE_BODY.slice(0, 80)}...`,
+            },
           },
           {
             type: "milestone_submitted",
@@ -321,7 +353,10 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
             type: "target_date_changed",
             actor: RINA,
             at: dayAgo(3),
-            payload: { from: addDays(today, 14), to: addDays(today, seed.targetOffset) },
+            payload: {
+              from: addDays(today, 14),
+              to: addDays(today, seed.targetOffset),
+            },
           },
           {
             type: "project_health_changed",
@@ -333,7 +368,10 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
             type: "file_uploaded",
             actor: RINA,
             at: dayAgo(12),
-            payload: { attachment_id: randomUUID(), file_name: "dokumen-kebutuhan.pdf" },
+            payload: {
+              attachment_id: randomUUID(),
+              file_name: "dokumen-kebutuhan.pdf",
+            },
           },
           taskAct("Dokumen kebutuhan", RINA, dayAgo(9)),
           taskAct("Pemetaan alur pengguna", ANDI, dayAgo(8)),
