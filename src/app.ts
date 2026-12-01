@@ -33,6 +33,9 @@ import { createAttachmentsService } from "./features/attachments/service.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
 import { createMilestonesService } from "./features/milestones/service.js";
+import { createNotesRepository } from "./features/notes/repository.js";
+import { noteRoutes } from "./features/notes/routes.js";
+import { createNotesService } from "./features/notes/service.js";
 import { createProjectsRepository } from "./features/projects/repository.js";
 import { projectRoutes } from "./features/projects/routes.js";
 import { createProjectsService } from "./features/projects/service.js";
@@ -159,6 +162,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(projectRoutes, { service: createProjectsService(projectsRepo, activity) });
   await app.register(milestoneRoutes, {
     service: createMilestonesService(milestonesRepo, projectsRepo, activity),
+  });
+  await app.register(noteRoutes, {
+    service: createNotesService(createNotesRepository(opts.db), projectsRepo, activity),
   });
   await app.register(taskRoutes, {
     service: createTasksService(
