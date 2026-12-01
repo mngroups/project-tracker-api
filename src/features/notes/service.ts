@@ -1,10 +1,10 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
-import type { ProjectNoteRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { ActivitiesRepository } from "../activities/repository.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import { MESSAGES as PROJECT_MESSAGES } from "../projects/service.js";
+import { canEditNote, toNoteItem } from "./item.js";
 import type { NotesRepository } from "./repository.js";
 import type { NoteItem } from "./schema.js";
 
@@ -14,7 +14,6 @@ export const MESSAGES = {
 } as const;
 
 const EXCERPT_LENGTH = 140;
-export const EDIT_WINDOW_MS = 24 * 60 * 60_000;
 
 /** Business logic: no Fastify, no SQL. */
 export function createNotesService(
@@ -25,18 +24,8 @@ export function createNotesService(
 ) {
   const excerptOf = (body: string) => body.slice(0, EXCERPT_LENGTH);
 
-  const canEdit = (caller: Caller, row: ProjectNoteRow) =>
-    row.authorId === caller.userId && Date.now() - row.createdAt.getTime() < EDIT_WINDOW_MS;
-
-  const toItem = (caller: Caller, row: ProjectNoteRow): NoteItem => ({
-    id: row.id,
-    author_name: row.authorName,
-    author_role: row.authorRole,
-    body: row.body,
-    created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt.toISOString(),
-    can_edit: canEdit(caller, row),
-  });
+  const canEdit = canEditNote;
+  const toItem = toNoteItem;
 
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
     if (!(await projects.findProject(caller.orgId, projectId))) {

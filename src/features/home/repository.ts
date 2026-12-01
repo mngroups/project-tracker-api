@@ -1,0 +1,156 @@
+import { and, asc, count, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  activities,
+  type MilestoneRow,
+  milestones,
+  type ProjectNoteRow,
+  type ProjectRow,
+  progressSnapshots,
+  projectNotes,
+  projects,
+  tasks,
+} from "../../db/schema/index.js";
+
+export type AwaitingRow = {
+  milestone: MilestoneRow;
+  projectName: string;
+  submittedAt: Date;
+  submittedBy: string;
+};
+
+/** Queries for the home page; every one filters by `org_id`. */
+export function createHomeRepository(db: Db) {
+  return {
+    /** Non-archived projects: active statuses first, then most recently updated. */
+    async projects(orgId: string): Promise<ProjectRow[]> {
+      return db
+        .select()
+        .from(projects)
+        .where(and(eq(projects.orgId, orgId), isNull(projects.archivedAt)))
+        .orderBy(
+          sql`case when ${projects.status} in ('in_progress', 'planning', 'on_hold') then 0 else 1 end`,
+          desc(projects.updatedAt),
+          desc(projects.id)
+        );
+    },
+
+    async taskCounts(orgId: string, includeInternal: boolean) {
+      const rows = await db
+        .select({
+          projectId: tasks.projectId,
+          total: count(),
+          done: sql<number>`count(*) filter (where ${tasks.status} = 'done')`.mapWith(Number),
+        })
+        .from(tasks)
+        .where(
+          and(eq(tasks.orgId, orgId), includeInternal ? undefined : eq(tasks.isInternal, false))
+        )
+        .groupBy(tasks.projectId);
+      return new Map(rows.map((r) => [r.projectId, r]));
+    },
+
+    async snapshotsSince(orgId: string, since: string, includeInternal: boolean) {
+      const rows = await db
+        .select({
+          projectId: progressSnapshots.projectId,
+          day: progressSnapshots.day,
+          client: progressSnapshots.progressClient,
+          internal: progressSnapshots.progressInternal,
+        })
+        .from(progressSnapshots)
+        .where(and(eq(progressSnapshots.orgId, orgId), gte(progressSnapshots.day, since)))
+        .orderBy(progressSnapshots.day);
+      return rows.map((r) => ({
+        projectId: r.projectId,
+        day: r.day,
+        progress: includeInternal ? r.internal : r.client,
+      }));
+    },
+
+    async latestNotes(orgId: string): Promise<Map<string, ProjectNoteRow>> {
+      const rows = await db
+        .selectDistinctOn([projectNotes.projectId])
+        .from(projectNotes)
+        .where(eq(projectNotes.orgId, orgId))
+        .orderBy(projectNotes.projectId, desc(projectNotes.createdAt), desc(projectNotes.id));
+      return new Map(rows.map((r) => [r.projectId, r]));
+    },
+
+    /** First milestone by position that is not approved, per project. */
+    async nextMilestones(orgId: string): Promise<Map<string, MilestoneRow>> {
+      const rows = await db
+        .selectDistinctOn([milestones.projectId])
+        .from(milestones)
+        .where(and(eq(milestones.orgId, orgId), ne(milestones.status, "approved")))
+        .orderBy(milestones.projectId, asc(milestones.position));
+      return new Map(rows.map((r) => [r.projectId, r]));
+    },
+
+    /** Milestones awaiting approval with their latest submission, oldest submission first. */
+    async awaiting(orgId: string): Promise<AwaitingRow[]> {
+      const rows = await db
+        .select({ milestone: milestones, projectName: projects.name })
+        .from(milestones)
+        .innerJoin(projects, eq(projects.id, milestones.projectId))
+        .where(
+          and(
+            eq(milestones.orgId, orgId),
+            eq(milestones.status, "awaiting_approval"),
+            isNull(projects.archivedAt)
+          )
+        );
+      if (rows.length === 0) return [];
+      const subs = await db
+        .selectDistinctOn([activities.milestoneId], {
+          milestoneId: activities.milestoneId,
+          at: activities.createdAt,
+          by: activities.actorName,
+        })
+        .from(activities)
+        .where(
+          and(
+            eq(activities.orgId, orgId),
+            eq(activities.type, "milestone_submitted"),
+            inArray(
+              activities.milestoneId,
+              rows.map((r) => r.milestone.id)
+            )
+          )
+        )
+        .orderBy(activities.milestoneId, desc(activities.createdAt));
+      const byMilestone = new Map(subs.map((s) => [s.milestoneId, s]));
+      return rows
+        .map((r) => {
+          const sub = byMilestone.get(r.milestone.id);
+          return {
+            milestone: r.milestone,
+            projectName: r.projectName,
+            submittedAt: sub?.at ?? r.milestone.updatedAt,
+            submittedBy: sub?.by ?? "",
+          };
+        })
+        .sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime());
+    },
+
+    /** Caller-visible activity counts per type since `since`, across the org. */
+    async activityCounts(orgId: string, since: Date, includeInternal: boolean) {
+      const rows = await db
+        .select({ type: activities.type, n: count() })
+        .from(activities)
+        .innerJoin(projects, eq(projects.id, activities.projectId))
+        .where(
+          and(
+            eq(activities.orgId, orgId),
+            isNull(projects.archivedAt),
+            gte(activities.createdAt, since),
+            includeInternal ? undefined : eq(activities.isInternal, false)
+          )
+        )
+        .groupBy(activities.type);
+      return new Map(rows.map((r) => [r.type, r.n]));
+    },
+  };
+}
+
+export type HomeRepository = ReturnType<typeof createHomeRepository>;

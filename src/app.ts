@@ -31,6 +31,9 @@ import { createAttachmentsRepository } from "./features/attachments/repository.j
 import { attachmentRoutes } from "./features/attachments/routes.js";
 import { createAttachmentsService } from "./features/attachments/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
+import { createHomeRepository } from "./features/home/repository.js";
+import { homeRoutes } from "./features/home/routes.js";
+import { createHomeService } from "./features/home/service.js";
 import { createInsightsRepository } from "./features/insights/repository.js";
 import { insightsRoutes } from "./features/insights/routes.js";
 import { createInsightsService } from "./features/insights/service.js";
@@ -47,6 +50,10 @@ import { createProjectsService } from "./features/projects/service.js";
 import { createTasksRepository } from "./features/tasks/repository.js";
 import { taskRoutes } from "./features/tasks/routes.js";
 import { createTasksService } from "./features/tasks/service.js";
+import { generateWeeklyUpdates, previousMonday } from "./features/updates/generator.js";
+import { createUpdatesRepository } from "./features/updates/repository.js";
+import { updateRoutes } from "./features/updates/routes.js";
+import { createUpdatesService } from "./features/updates/service.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -198,12 +205,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(insightsRoutes, {
     service: createInsightsService(createInsightsRepository(opts.db), projectsRepo),
   });
+  const updatesService = createUpdatesService(createUpdatesRepository(opts.db), projectsRepo);
+  await app.register(updateRoutes, { service: updatesService });
+  await app.register(homeRoutes, {
+    service: createHomeService(createHomeRepository(opts.db), activitiesRepo, updatesService),
+  });
   await app.register(cronRoutes, {
     secret: env.CRON_SECRET,
     jobs: {
       daily: () => takeDailySnapshots(opts.db, witaToday()),
-      // Task 6 swaps in the weekly update generator.
-      weekly: async () => 0,
+      weekly: () => generateWeeklyUpdates(opts.db, previousMonday(witaToday())),
     },
   });
 

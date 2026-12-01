@@ -4804,6 +4804,682 @@
           }
         }
       }
+    },
+    "/v1/projects/{id}/updates/latest": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "week_start": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "summary": {
+                          "type": "object",
+                          "properties": {
+                            "tasks_done": {
+                              "type": "number"
+                            },
+                            "files_added": {
+                              "type": "number"
+                            },
+                            "milestones": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "task_completed",
+                                      "task_reopened",
+                                      "milestone_started",
+                                      "milestone_submitted",
+                                      "milestone_approved",
+                                      "milestone_changes_requested",
+                                      "file_uploaded",
+                                      "note_posted",
+                                      "project_status_changed",
+                                      "project_health_changed",
+                                      "target_date_changed"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "type"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "progress": {
+                              "type": "number"
+                            },
+                            "progress_delta": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "forecast": {
+                              "nullable": true,
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "insufficient"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "on_target"
+                                      ]
+                                    },
+                                    "date": {
+                                      "type": "string",
+                                      "format": "date",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "date"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "late"
+                                      ]
+                                    },
+                                    "date": {
+                                      "type": "string",
+                                      "format": "date",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                    },
+                                    "days_late": {
+                                      "type": "number"
+                                    },
+                                    "severe": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "date",
+                                    "days_late",
+                                    "severe"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "empty": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "tasks_done",
+                            "files_added",
+                            "milestones",
+                            "progress",
+                            "progress_delta",
+                            "forecast",
+                            "empty"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "author_name": {
+                                "type": "string"
+                              },
+                              "author_role": {
+                                "type": "string"
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              },
+                              "can_edit": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "author_name",
+                              "author_role",
+                              "body",
+                              "created_at",
+                              "updated_at",
+                              "can_edit"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "week_start",
+                        "summary",
+                        "notes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/home": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "awaiting": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "project_id": {
+                                "type": "string"
+                              },
+                              "project_name": {
+                                "type": "string"
+                              },
+                              "milestone_id": {
+                                "type": "string"
+                              },
+                              "milestone_title": {
+                                "type": "string"
+                              },
+                              "due_date": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "submitted_at": {
+                                "type": "string"
+                              },
+                              "submitted_by_name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "project_id",
+                              "project_name",
+                              "milestone_id",
+                              "milestone_title",
+                              "due_date",
+                              "submitted_at",
+                              "submitted_by_name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "planning",
+                                  "in_progress",
+                                  "on_hold",
+                                  "completed",
+                                  "cancelled"
+                                ]
+                              },
+                              "health": {
+                                "type": "string",
+                                "enum": [
+                                  "on_track",
+                                  "at_risk",
+                                  "off_track"
+                                ]
+                              },
+                              "pm_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "progress": {
+                                "type": "number"
+                              },
+                              "progress_delta": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "unseen_count": {
+                                "type": "number"
+                              },
+                              "next_milestone": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "due_date": {
+                                    "nullable": true,
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "due_date"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "latest_note": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "author_name": {
+                                    "type": "string"
+                                  },
+                                  "author_role": {
+                                    "type": "string"
+                                  },
+                                  "body": {
+                                    "type": "string"
+                                  },
+                                  "created_at": {
+                                    "type": "string"
+                                  },
+                                  "updated_at": {
+                                    "type": "string"
+                                  },
+                                  "can_edit": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "author_name",
+                                  "author_role",
+                                  "body",
+                                  "created_at",
+                                  "updated_at",
+                                  "can_edit"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "latest_update": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "week_start": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  },
+                                  "summary": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tasks_done": {
+                                        "type": "number"
+                                      },
+                                      "files_added": {
+                                        "type": "number"
+                                      },
+                                      "milestones": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "task_completed",
+                                                "task_reopened",
+                                                "milestone_started",
+                                                "milestone_submitted",
+                                                "milestone_approved",
+                                                "milestone_changes_requested",
+                                                "file_uploaded",
+                                                "note_posted",
+                                                "project_status_changed",
+                                                "project_health_changed",
+                                                "target_date_changed"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "title",
+                                            "type"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "progress": {
+                                        "type": "number"
+                                      },
+                                      "progress_delta": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "forecast": {
+                                        "nullable": true,
+                                        "oneOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "insufficient"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "kind"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "on_target"
+                                                ]
+                                              },
+                                              "date": {
+                                                "type": "string",
+                                                "format": "date",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "date"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "late"
+                                                ]
+                                              },
+                                              "date": {
+                                                "type": "string",
+                                                "format": "date",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                              },
+                                              "days_late": {
+                                                "type": "number"
+                                              },
+                                              "severe": {
+                                                "type": "boolean"
+                                              }
+                                            },
+                                            "required": [
+                                              "kind",
+                                              "date",
+                                              "days_late",
+                                              "severe"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "empty": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "tasks_done",
+                                      "files_added",
+                                      "milestones",
+                                      "progress",
+                                      "progress_delta",
+                                      "forecast",
+                                      "empty"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "notes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "author_name": {
+                                          "type": "string"
+                                        },
+                                        "author_role": {
+                                          "type": "string"
+                                        },
+                                        "body": {
+                                          "type": "string"
+                                        },
+                                        "created_at": {
+                                          "type": "string"
+                                        },
+                                        "updated_at": {
+                                          "type": "string"
+                                        },
+                                        "can_edit": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "author_name",
+                                        "author_role",
+                                        "body",
+                                        "created_at",
+                                        "updated_at",
+                                        "can_edit"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "week_start",
+                                  "summary",
+                                  "notes"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "code",
+                              "name",
+                              "status",
+                              "health",
+                              "pm_name",
+                              "progress",
+                              "progress_delta",
+                              "unseen_count",
+                              "next_milestone",
+                              "latest_note",
+                              "latest_update"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "insights": {
+                          "type": "object",
+                          "properties": {
+                            "tasks_done_week": {
+                              "type": "number"
+                            },
+                            "files_added_week": {
+                              "type": "number"
+                            },
+                            "on_target": {
+                              "type": "number"
+                            },
+                            "late": {
+                              "type": "number"
+                            },
+                            "active": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "tasks_done_week",
+                            "files_added_week",
+                            "on_target",
+                            "late",
+                            "active"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "awaiting",
+                        "projects",
+                        "insights"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
