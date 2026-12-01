@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import type { PgSelect } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/client.js";
 import { type ActivityRow, activities, projects, projectViews } from "../../db/schema/index.js";
 
@@ -9,6 +10,50 @@ const noteActivity = (orgId: string, projectId: string, noteId: string) =>
     eq(activities.type, "note_posted"),
     sql`${activities.payload}->>'note_id' = ${noteId}`
   );
+
+/**
+ * THE unseen predicate (shared by counts and notifications): a project the viewer has visited
+ * (a `project_views` row exists), activity newer than that, not by the viewer, in a live project,
+ * and internal rows only when the viewer may see them. No row means a first visit: 0.
+ */
+function unseenBase<T extends PgSelect>(
+  q: T,
+  orgId: string,
+  userId: string,
+  includeInternal: boolean
+) {
+  return q
+    .innerJoin(
+      projectViews,
+      and(
+        eq(projectViews.projectId, activities.projectId),
+        eq(projectViews.userId, userId),
+        eq(projectViews.orgId, orgId)
+      )
+    )
+    .innerJoin(projects, eq(projects.id, activities.projectId))
+    .where(
+      and(
+        eq(activities.orgId, orgId),
+        isNull(projects.archivedAt),
+        gt(activities.createdAt, projectViews.lastSeenAt),
+        ne(activities.actorId, userId),
+        includeInternal ? undefined : eq(activities.isInternal, false)
+      )
+    );
+}
+
+export type UnseenRow = {
+  id: string;
+  type: ActivityRow["type"];
+  actorName: string;
+  actorRole: string;
+  createdAt: Date;
+  projectId: string;
+  projectName: string;
+  milestoneId: string | null;
+  payload: ActivityRow["payload"];
+};
 
 export function createActivitiesRepository(db: Db) {
   return {
@@ -100,38 +145,50 @@ export function createActivitiesRepository(db: Db) {
         });
     },
 
-    /**
-     * THE unseen predicate (shared with notifications): a project the viewer has visited
-     * (a `project_views` row exists), activity newer than that, not by the viewer, and
-     * internal rows only when the viewer may see them. No row means a first visit: 0.
-     */
+    /** Unseen rows (newest first, capped) plus the full count from the same predicate. */
+    async unseenItems(
+      orgId: string,
+      userId: string,
+      includeInternal: boolean,
+      limit: number
+    ): Promise<{ rows: UnseenRow[]; total: number }> {
+      const rows = await unseenBase(
+        db
+          .select({
+            id: activities.id,
+            type: activities.type,
+            actorName: activities.actorName,
+            actorRole: activities.actorRole,
+            createdAt: activities.createdAt,
+            projectId: activities.projectId,
+            projectName: projects.name,
+            milestoneId: activities.milestoneId,
+            payload: activities.payload,
+          })
+          .from(activities)
+          .$dynamic(),
+        orgId,
+        userId,
+        includeInternal
+      )
+        .orderBy(desc(activities.createdAt), desc(activities.id))
+        .limit(limit);
+      const counts = await this.unseenCounts(orgId, userId, includeInternal);
+      return { rows, total: counts.reduce((n, c) => n + c.count, 0) };
+    },
+
+    /** Per-project counts of the unseen predicate (see `unseenBase`). */
     async unseenCounts(
       orgId: string,
       userId: string,
       includeInternal: boolean
     ): Promise<{ projectId: string; count: number }[]> {
-      const rows = await db
-        .select({ projectId: activities.projectId, n: count() })
-        .from(activities)
-        .innerJoin(
-          projectViews,
-          and(
-            eq(projectViews.projectId, activities.projectId),
-            eq(projectViews.userId, userId),
-            eq(projectViews.orgId, orgId)
-          )
-        )
-        .innerJoin(projects, eq(projects.id, activities.projectId))
-        .where(
-          and(
-            eq(activities.orgId, orgId),
-            isNull(projects.archivedAt),
-            gt(activities.createdAt, projectViews.lastSeenAt),
-            ne(activities.actorId, userId),
-            includeInternal ? undefined : eq(activities.isInternal, false)
-          )
-        )
-        .groupBy(activities.projectId);
+      const rows = await unseenBase(
+        db.select({ projectId: activities.projectId, n: count() }).from(activities).$dynamic(),
+        orgId,
+        userId,
+        includeInternal
+      ).groupBy(activities.projectId);
       return rows.map((r) => ({ projectId: r.projectId, count: r.n }));
     },
   };

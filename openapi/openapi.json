@@ -934,6 +934,140 @@
         }
       }
     },
+    "/v1/notifications": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "task_completed",
+                                  "task_reopened",
+                                  "milestone_started",
+                                  "milestone_submitted",
+                                  "milestone_approved",
+                                  "milestone_changes_requested",
+                                  "file_uploaded",
+                                  "note_posted",
+                                  "project_status_changed",
+                                  "project_health_changed",
+                                  "target_date_changed"
+                                ]
+                              },
+                              "actor_name": {
+                                "type": "string"
+                              },
+                              "actor_role": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "project_id": {
+                                "type": "string"
+                              },
+                              "project_name": {
+                                "type": "string"
+                              },
+                              "milestone_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "payload": {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "type",
+                              "actor_name",
+                              "actor_role",
+                              "created_at",
+                              "project_id",
+                              "project_name",
+                              "milestone_id",
+                              "payload",
+                              "href"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "unseen_count": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "unseen_count"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects": {
       "get": {
         "parameters": [
