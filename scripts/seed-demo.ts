@@ -1,5 +1,6 @@
 // Demo/dev seed reproducing the pitch-deck mockups: `pnpm db:seed`.
-// Idempotent (upserts projects by code within SEED_ORG_ID, rebuilds their children).
+// Idempotent (upserts DEMO-* projects by code within SEED_ORG_ID, rebuilds their children;
+// aborts if a DEMO-* code belongs to a project the seed did not create).
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { and, eq } from "drizzle-orm";
@@ -27,6 +28,8 @@ const RINA = { id: "seed-rina", name: "Rina Novita", role: "Project Manager" };
 const ANDI = { id: "seed-andi", name: "Andi Darmawan", role: "Tim" };
 const BUDI = { id: "seed-budi", name: "Budi Santoso", role: "Klien" };
 type Actor = typeof RINA;
+// Only projects created by these actors may be rebuilt by the seed.
+const SEED_ACTOR_IDS = new Set([RINA.id, ANDI.id, BUDI.id]);
 
 const NOTE_BODY =
   "Login SSO sudah selesai dan lolos uji internal, tiga hari lebih cepat dari rencana. Minggu ini kami fokus ke dashboard ringkasan. Desain UI sudah kami ajukan, mohon ditinjau sebelum Kamis supaya pengembangan tidak tertahan.";
@@ -56,7 +59,7 @@ type ProjectSeed = {
 
 const PROJECTS: ProjectSeed[] = [
   {
-    code: "PRO-01",
+    code: "DEMO-01",
     name: "Portal Klien",
     description: "Portal untuk klien memantau progres proyek, milestone, dan berkas.",
     health: "on_track",
@@ -119,7 +122,7 @@ const PROJECTS: ProjectSeed[] = [
     ],
   },
   {
-    code: "PRO-02",
+    code: "DEMO-02",
     name: "Aplikasi Mobile Field Ops",
     description: "Aplikasi mobile untuk tim lapangan: tugas harian, laporan, dan sinkronisasi.",
     health: "at_risk",
@@ -176,9 +179,14 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
         createdBy: RINA.id,
       };
       const [existing] = await tx
-        .select({ id: projects.id })
+        .select({ id: projects.id, createdBy: projects.createdBy })
         .from(projects)
         .where(and(eq(projects.orgId, orgId), eq(projects.code, seed.code)));
+      if (existing && !SEED_ACTOR_IDS.has(existing.createdBy)) {
+        throw new Error(
+          `project ${seed.code} already exists in org ${orgId} and was not created by the seed; refusing to overwrite it`
+        );
+      }
       let projectId: string;
       if (existing) {
         projectId = existing.id;
@@ -265,7 +273,7 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
         },
       });
 
-      if (seed.code === "PRO-01") {
+      if (seed.code === "DEMO-01") {
         const noteId = randomUUID();
         const fileId = randomUUID();
         const fileKey = `uploads/seed/${randomUUID()}/wireframe-v2.pdf`;

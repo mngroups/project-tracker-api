@@ -51,7 +51,7 @@ describe("seedDemo", () => {
     const [portal] = await db
       .select()
       .from(projects)
-      .where(and(eq(projects.orgId, ORG), eq(projects.code, "PRO-01")));
+      .where(and(eq(projects.orgId, ORG), eq(projects.code, "DEMO-01")));
     expect(portal).toMatchObject({
       name: "Portal Klien",
       pmName: "Rina Novita",
@@ -66,7 +66,7 @@ describe("seedDemo", () => {
         ["Uji & Peluncuran", "pending"],
       ].sort()
     );
-    const [mobile] = await db.select().from(projects).where(eq(projects.code, "PRO-02"));
+    const [mobile] = await db.select().from(projects).where(eq(projects.code, "DEMO-02"));
     expect(mobile).toMatchObject({
       name: "Aplikasi Mobile Field Ops",
       health: "at_risk",
@@ -96,6 +96,42 @@ describe("seedDemo", () => {
     expect(snaps.length).toBeGreaterThanOrEqual(14);
     const files = await db.select().from(attachments);
     expect(files.some((f) => f.fileName === "wireframe-v2.pdf")).toBe(true);
+  });
+});
+
+describe("seedDemo safety", () => {
+  it("aborts without touching a real project that has a seed code", async () => {
+    const REAL_ORG = "00000000-0000-4000-8000-0000000000c2";
+    const [real] = await db
+      .insert(projects)
+      .values({
+        orgId: REAL_ORG,
+        code: "DEMO-01",
+        name: "Real Project",
+        pmName: "Someone",
+        status: "in_progress",
+        health: "on_track",
+        startDate: "2026-01-01",
+        targetDate: "2026-12-01",
+        createdBy: "user-real",
+      })
+      .returning();
+    const realId = (real as { id: string }).id;
+    await db.insert(milestones).values({
+      orgId: REAL_ORG,
+      projectId: realId,
+      title: "Real MS",
+      position: 1,
+      dueDate: "2026-06-01",
+      status: "pending",
+    });
+    await expect(seedDemo(db, REAL_ORG, NOW)).rejects.toThrow(/DEMO-01/);
+    const [after] = await db.select().from(projects).where(eq(projects.id, realId));
+    expect(after).toMatchObject({ name: "Real Project", createdBy: "user-real" });
+    const ms = await db.select().from(milestones).where(eq(milestones.projectId, realId));
+    expect(ms.map((m) => m.title)).toEqual(["Real MS"]);
+    const inOrg = await db.select().from(projects).where(eq(projects.orgId, REAL_ORG));
+    expect(inOrg).toHaveLength(1);
   });
 });
 
