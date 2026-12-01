@@ -22,6 +22,8 @@ import {
 } from "fastify-type-provider-zod";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
+import { createActivityRecorder } from "./features/activities/recorder.js";
+import { createActivitiesRepository } from "./features/activities/repository.js";
 import { projectAttachmentRoutes } from "./features/attachments/project-routes.js";
 import { createAttachmentsRepository } from "./features/attachments/repository.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
@@ -145,14 +147,20 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     allowedTypes: env.UPLOAD_ALLOWED_TYPES,
   });
 
+  const activity = createActivityRecorder(createActivitiesRepository(opts.db));
   const projectsRepo = createProjectsRepository(opts.db);
   const milestonesRepo = createMilestonesRepository(opts.db);
-  await app.register(projectRoutes, { service: createProjectsService(projectsRepo) });
+  await app.register(projectRoutes, { service: createProjectsService(projectsRepo, activity) });
   await app.register(milestoneRoutes, {
-    service: createMilestonesService(milestonesRepo, projectsRepo),
+    service: createMilestonesService(milestonesRepo, projectsRepo, activity),
   });
   await app.register(taskRoutes, {
-    service: createTasksService(createTasksRepository(opts.db), milestonesRepo, projectsRepo),
+    service: createTasksService(
+      createTasksRepository(opts.db),
+      milestonesRepo,
+      projectsRepo,
+      activity
+    ),
   });
 
   await app.register(projectAttachmentRoutes, {
@@ -160,7 +168,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       createAttachmentsRepository(opts.db),
       presigner,
       milestonesRepo,
-      projectsRepo
+      projectsRepo,
+      activity
     ),
   });
 

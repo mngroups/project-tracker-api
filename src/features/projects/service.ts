@@ -1,6 +1,7 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { MilestoneRow, ProjectRow, TaskRow } from "../../db/schema/index.js";
+import type { ActivityRecorder } from "../activities/recorder.js";
 import { isOverdue, progressOf } from "./progress.js";
 import {
   isUniqueViolation,
@@ -74,7 +75,7 @@ export const toMilestone = (m: MilestoneRow, tasks: TaskRow[]): MilestoneItem =>
 });
 
 /** Business logic: no Fastify, no SQL. */
-export function createProjectsService(repo: ProjectsRepository) {
+export function createProjectsService(repo: ProjectsRepository, activity: ActivityRecorder) {
   async function detail(caller: Caller, row: ProjectRow): Promise<Project> {
     const [ms, ts] = await Promise.all([
       repo.milestonesOf(caller.orgId, row.id),
@@ -176,6 +177,15 @@ export function createProjectsService(repo: ProjectsRepository) {
       try {
         const row = await repo.update(caller.orgId, id, { ...values(body), ...completedAt });
         if (!row) throw new AppError(404, MESSAGES.notFound);
+        const changes = [
+          ["project_status_changed", current.status, row.status],
+          ["project_health_changed", current.health, row.health],
+          ["target_date_changed", current.targetDate, row.targetDate],
+        ] as const;
+        for (const [type, from, to] of changes) {
+          if (from !== to)
+            await activity.record(caller, { projectId: id, type, payload: { from, to } });
+        }
         return await detail(caller, row);
       } catch (err) {
         if (isUniqueViolation(err)) throw new AppError(409, MESSAGES.duplicateCode);

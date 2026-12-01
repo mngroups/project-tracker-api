@@ -1,6 +1,7 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { MilestoneRow } from "../../db/schema/index.js";
+import type { ActivityRecorder } from "../activities/recorder.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import type { MilestoneItem } from "../projects/schema.js";
 import { MESSAGES as PROJECT_MESSAGES, toMilestone } from "../projects/service.js";
@@ -16,8 +17,18 @@ export const MESSAGES = {
   approvedDelete: "Milestone yang sudah disetujui tidak dapat dihapus",
 } as const;
 
+const DECISION_TYPES = {
+  submit: "milestone_submitted",
+  approve: "milestone_approved",
+  request_changes: "milestone_changes_requested",
+} as const;
+
 /** Business logic: no Fastify, no SQL. */
-export function createMilestonesService(repo: MilestonesRepository, projects: ProjectsRepository) {
+export function createMilestonesService(
+  repo: MilestonesRepository,
+  projects: ProjectsRepository,
+  activity: ActivityRecorder
+) {
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
     if (!(await projects.findProject(caller.orgId, projectId))) {
       throw new AppError(404, MESSAGES.notFound);
@@ -58,6 +69,12 @@ export function createMilestonesService(repo: MilestonesRepository, projects: Pr
     });
     if (!row) throw new AppError(422, MESSAGES.badStatus);
     await projects.touch(caller.orgId, projectId);
+    await activity.record(caller, {
+      projectId,
+      milestoneId: id,
+      type: DECISION_TYPES[action],
+      payload: { title: row.title, ...(action === "request_changes" && { note: text }) },
+    });
     return present(caller, row);
   }
 
@@ -96,6 +113,14 @@ export function createMilestonesService(repo: MilestonesRepository, projects: Pr
       });
       if (!row) throw new AppError(404, MESSAGES.notFound);
       await projects.touch(caller.orgId, projectId);
+      if (current.status !== "in_progress" && row.status === "in_progress") {
+        await activity.record(caller, {
+          projectId,
+          milestoneId: id,
+          type: "milestone_started",
+          payload: { title: row.title },
+        });
+      }
       return present(caller, row);
     },
 

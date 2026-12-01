@@ -1,6 +1,7 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { TaskRow } from "../../db/schema/index.js";
+import type { ActivityRecorder } from "../activities/recorder.js";
 import type { MilestonesRepository } from "../milestones/repository.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import type { TaskItem } from "../projects/schema.js";
@@ -14,7 +15,8 @@ type TaskStatus = TaskRow["status"];
 export function createTasksService(
   repo: TasksRepository,
   milestones: MilestonesRepository,
-  projects: ProjectsRepository
+  projects: ProjectsRepository,
+  activity: ActivityRecorder
 ) {
   const notFound = () => new AppError(404, MESSAGES.notFound);
 
@@ -40,6 +42,20 @@ export function createTasksService(
     ...(body.due_date !== undefined && { dueDate: body.due_date }),
     ...(body.is_internal !== undefined && { isInternal: body.is_internal }),
   });
+
+  /** Completing or reopening records an activity; an unchanged status records nothing. */
+  async function recordStatus(caller: Caller, before: TaskRow, after: TaskRow): Promise<void> {
+    if (before.status === after.status) return;
+    const reached = after.status === "done";
+    if (!reached && before.status !== "done") return;
+    await activity.record(caller, {
+      projectId: after.projectId,
+      milestoneId: after.milestoneId,
+      type: reached ? "task_completed" : "task_reopened",
+      isInternal: after.isInternal,
+      payload: { task_id: after.id, title: after.title },
+    });
+  }
 
   return {
     async create(
@@ -82,6 +98,7 @@ export function createTasksService(
       );
       if (!row) throw notFound();
       await projects.touch(caller.orgId, projectId);
+      await recordStatus(caller, current, row);
       return toTask(row);
     },
 
@@ -91,10 +108,11 @@ export function createTasksService(
       id: string,
       status: TaskStatus
     ): Promise<TaskItem> {
-      await mustFindTask(caller, projectId, id);
+      const current = await mustFindTask(caller, projectId, id);
       const row = await repo.update(caller.orgId, projectId, id, { status });
       if (!row) throw notFound();
       await projects.touch(caller.orgId, projectId);
+      await recordStatus(caller, current, row);
       return toTask(row);
     },
 

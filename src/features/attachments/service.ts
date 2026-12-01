@@ -2,6 +2,7 @@ import { AppError, MESSAGES as KIT_MESSAGES } from "@mono/server-kit";
 import type { Presigner } from "../../app.js";
 import type { Caller } from "../../auth-context.js";
 import type { AttachmentRow } from "../../db/schema/index.js";
+import type { ActivityRecorder } from "../activities/recorder.js";
 import type { MilestonesRepository } from "../milestones/repository.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import { isUniqueViolation } from "../projects/repository.js";
@@ -21,7 +22,8 @@ export function createAttachmentsService(
   repo: AttachmentsRepository,
   presigner: Pick<Presigner, "stat" | "presignDownload">,
   milestones: MilestonesRepository,
-  projects: ProjectsRepository
+  projects: ProjectsRepository,
+  activity: ActivityRecorder
 ) {
   const notFound = () => new AppError(404, MESSAGES.notFound);
 
@@ -94,6 +96,13 @@ export function createAttachmentsService(
           isInternal: body.is_internal ?? false,
         });
         await projects.touch(caller.orgId, projectId);
+        await activity.record(caller, {
+          projectId,
+          milestoneId: row.milestoneId,
+          type: "file_uploaded",
+          isInternal: row.isInternal,
+          payload: { attachment_id: row.id, file_name: row.fileName },
+        });
         return toAttachment(caller, row);
       } catch (err) {
         if (isUniqueViolation(err)) throw new AppError(409, MESSAGES_ATTACHMENT.duplicate);
