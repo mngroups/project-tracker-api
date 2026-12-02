@@ -12,8 +12,7 @@ import {
   testEnv,
   tokenFor,
 } from "../../../__tests__/helpers.js";
-import type { Presigner } from "../../../app.js";
-import { buildApp } from "../../../app.js";
+import { buildApp, type Presigner, redactIntakeUrl } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { intakeAttachments, intakeLinks, intakes } from "../../../db/schema/index.js";
 import { publicIntakeRoutes } from "../public-routes.js";
@@ -425,16 +424,23 @@ describe("hardening", () => {
       "POST /v1/intake/:token/submit",
       "PUT /v1/intake/:token",
     ]);
+    const expected: Record<string, number> = {
+      "GET /v1/intake/:token": 60,
+      "PUT /v1/intake/:token": 60,
+      "POST /v1/intake/:token/files/presign": 30,
+      "POST /v1/intake/:token/files": 30,
+      "POST /v1/intake/:token/submit": 10,
+    };
     for (const r of seen) {
       expect(r.config.public, r.url).toBe(true);
-      expect(r.config.rateLimit, r.url).toEqual({ max: 10, timeWindow: "1 minute" });
+      expect(r.config.rateLimit, r.url).toEqual({ max: expected[r.url], timeWindow: "1 minute" });
       expect(r.hide, r.url).toBe(true);
     }
     await app.ready();
     expect(JSON.stringify(app.swagger())).not.toContain("/v1/intake/{token}");
   });
 
-  it("throttles an IP after 10 requests and keys by the forwarded client IP behind a proxy", async () => {
+  it("throttles an IP after 60 reads and keys by the forwarded client IP behind a proxy", async () => {
     const test = await createTestDb();
     const proxied = await buildApp({
       env: testEnv(issuer.issuer(), { TRUST_PROXY: "true" }),
@@ -449,7 +455,7 @@ describe("hardening", () => {
           url: "/v1/intake/unknown",
           headers: { "x-forwarded-for": ip },
         });
-      for (let i = 0; i < 10; i++) expect((await get("203.0.113.7")).statusCode).toBe(404);
+      for (let i = 0; i < 60; i++) expect((await get("203.0.113.7")).statusCode).toBe(404);
       expect((await get("203.0.113.7")).statusCode).toBe(429);
       expect((await get("203.0.113.8")).statusCode).toBe(404);
     } finally {
@@ -465,5 +471,63 @@ describe("hardening", () => {
       headers: bearer(pm),
     });
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("logging", () => {
+  it("never writes the raw token (or an org id) to the logs", async () => {
+    const lines: string[] = [];
+    const test = await createTestDb();
+    const logged = await buildApp({
+      env: { ...testEnv(issuer.issuer(), { TRUST_PROXY: "true" }), LOG_LEVEL: "trace" },
+      db: test.db,
+      closeDb: test.close,
+      provisioner: fakeProvisioner(),
+      presignerFor: presignerFor as unknown as (p: string) => Presigner,
+      logStream: { write: (m) => void lines.push(m) },
+    });
+    try {
+      const link = (
+        await logged.inject({
+          method: "POST",
+          url: "/v1/intake-links",
+          headers: bearer(pm),
+          payload: { kind: "invite", label: "Log" },
+        })
+      ).json().data as { token: string };
+      const t = link.token;
+      const ip = { "x-forwarded-for": "192.0.2.9" };
+      const req = (method: "GET" | "PUT" | "POST", url: string, payload?: object) =>
+        logged.inject({ method, url, payload, headers: ip });
+      await req("GET", `/v1/intake/${t}`);
+      await req("GET", `/v1/intake/${t}?x=1`);
+      await req("PUT", `/v1/intake/${t}`, { contact_email: "bukan" });
+      await req("POST", `/v1/intake/${t}/submit`, {});
+      await req("POST", `/v1/intake/${t}/files/presign`, {
+        filename: "a.pdf",
+        content_type: "application/pdf",
+        size: 5,
+      });
+      await req("POST", `/v1/intake/${t}/files`, { upload_uuid: "u", s3_key: "k", file_name: "a" });
+      await req("GET", `/v1/intake/${t}/nothing-here`);
+      await req("GET", "/v1/intake/unknown-token-value");
+      const out = lines.join("");
+      expect(out).toContain("/v1/intake/:token");
+      expect(out).not.toContain(t);
+      expect(out).not.toContain("unknown-token-value");
+      expect(out).toContain("/v1/intake/:token/submit");
+    } finally {
+      await logged.close();
+    }
+  });
+});
+
+describe("redactIntakeUrl", () => {
+  it("replaces only the token segment", () => {
+    expect(redactIntakeUrl("/v1/intake/abc")).toBe("/v1/intake/:token");
+    expect(redactIntakeUrl("/v1/intake/abc/files/presign?x=1")).toBe(
+      "/v1/intake/:token/files/presign?x=1"
+    );
+    expect(redactIntakeUrl("/v1/intakes/abc")).toBe("/v1/intakes/abc");
   });
 });

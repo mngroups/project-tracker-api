@@ -13,8 +13,18 @@ import {
   tokenParamsSchema,
 } from "./schema.js";
 
-/** Anonymous throttle, per client IP (see `rateLimitKey` in app.ts; real IP needs TRUST_PROXY). */
-export const PUBLIC_RATE_LIMIT = { max: 10, timeWindow: "1 minute" } as const;
+/**
+ * Anonymous throttles, per client IP (see `rateLimitKey` in app.ts; the real IP needs
+ * TRUST_PROXY). Reads and autosaves are frequent, uploads less so, submitting is rare.
+ */
+export const PUBLIC_RATE_LIMITS = {
+  read: { max: 60, timeWindow: "1 minute" },
+  upload: { max: 30, timeWindow: "1 minute" },
+  submit: { max: 10, timeWindow: "1 minute" },
+} as const;
+const limit = (rateLimit: (typeof PUBLIC_RATE_LIMITS)[keyof typeof PUBLIC_RATE_LIMITS]) => ({
+  config: { public: true, rateLimit },
+});
 
 /**
  * The prospective client's side of "Calon project": no login, the secret token in the URL is the
@@ -24,14 +34,14 @@ export const publicIntakeRoutes: FastifyPluginAsyncZod<{ service: PublicIntakeSe
   app,
   { service }
 ) => {
-  const base = {
-    config: { public: true, rateLimit: PUBLIC_RATE_LIMIT },
-  };
   const hidden = { hide: true, params: tokenParamsSchema };
 
   app.get(
     "/v1/intake/:token",
-    { ...base, schema: { ...hidden, response: { 200: envelopeSchema(publicIntakeSchema) } } },
+    {
+      ...limit(PUBLIC_RATE_LIMITS.read),
+      schema: { ...hidden, response: { 200: envelopeSchema(publicIntakeSchema) } },
+    },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
       reply.ok(await service.get(request.params.token));
@@ -41,7 +51,7 @@ export const publicIntakeRoutes: FastifyPluginAsyncZod<{ service: PublicIntakeSe
   app.put(
     "/v1/intake/:token",
     {
-      ...base,
+      ...limit(PUBLIC_RATE_LIMITS.read),
       schema: {
         ...hidden,
         body: draftBodySchema,
@@ -57,7 +67,7 @@ export const publicIntakeRoutes: FastifyPluginAsyncZod<{ service: PublicIntakeSe
   app.post(
     "/v1/intake/:token/submit",
     {
-      ...base,
+      ...limit(PUBLIC_RATE_LIMITS.submit),
       schema: {
         ...hidden,
         body: submitBodySchema,
@@ -73,7 +83,7 @@ export const publicIntakeRoutes: FastifyPluginAsyncZod<{ service: PublicIntakeSe
   app.post(
     "/v1/intake/:token/files/presign",
     {
-      ...base,
+      ...limit(PUBLIC_RATE_LIMITS.upload),
       schema: {
         ...hidden,
         body: presignBodySchema,
@@ -89,7 +99,7 @@ export const publicIntakeRoutes: FastifyPluginAsyncZod<{ service: PublicIntakeSe
   app.post(
     "/v1/intake/:token/files",
     {
-      ...base,
+      ...limit(PUBLIC_RATE_LIMITS.upload),
       schema: {
         ...hidden,
         body: commitBodySchema,

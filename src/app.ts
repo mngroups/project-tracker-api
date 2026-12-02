@@ -14,7 +14,11 @@ import {
   requestId,
 } from "@mono/server-kit";
 import { sql } from "drizzle-orm";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from "fastify";
 import {
   jsonSchemaTransform,
   serializerCompiler,
@@ -79,6 +83,8 @@ export type BuildAppOptions = {
   provisioner?: AuthProvisioner;
   /** Presigner whose keys start with `keyPrefix`; intake uploads use it. Tests inject a fake. */
   presignerFor?: (keyPrefix: string) => Presigner;
+  /** Where pino writes (tests capture it); default stdout. */
+  logStream?: { write(msg: string): void };
 };
 
 function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
@@ -115,11 +121,44 @@ function rateLimitKey(request: FastifyRequest): string {
   return `ip:${request.ip}`;
 }
 
+/**
+ * The secret intake token lives in the URL path (`/v1/intake/<token>...`), so the request
+ * serializer logs a placeholder instead. Same fields as Fastify's default serializer.
+ */
+export function redactIntakeUrl(url: string): string {
+  return url.replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token");
+}
+
+function serverOptions(
+  logLevel: string,
+  stream?: { write(msg: string): void }
+): FastifyServerOptions {
+  const base = createServerOptions({ logLevel });
+  const logger = base.logger as Record<string, unknown>;
+  return {
+    ...base,
+    logger: {
+      ...logger,
+      ...(stream && { stream }),
+      serializers: {
+        req: (request: FastifyRequest) => ({
+          method: request.method,
+          url: redactIntakeUrl(request.url),
+          version: request.headers?.["accept-version"]?.toString(),
+          host: request.host,
+          remoteAddress: request.ip,
+          remotePort: request.socket?.remotePort,
+        }),
+      },
+    },
+  };
+}
+
 /** Builds the app without listening; `src/server.ts` (Docker) and `api/index.ts` (Vercel) share it. */
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
   const { env } = opts;
   const app = Fastify({
-    ...createServerOptions({ logLevel: env.LOG_LEVEL }),
+    ...serverOptions(env.LOG_LEVEL, opts.logStream),
     trustProxy: env.TRUST_PROXY,
   });
   app.setValidatorCompiler(validatorCompiler);
