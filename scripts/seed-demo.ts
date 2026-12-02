@@ -3,11 +3,13 @@
 // aborts if a DEMO-* code belongs to a project the seed did not create).
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../src/db/client.js";
 import {
   activities,
   attachments,
+  intakeLinks,
+  intakes,
   milestones,
   progressSnapshots,
   projectNotes,
@@ -18,6 +20,7 @@ import {
 import type { ActivityType } from "../src/features/activities/recorder.js";
 import { addDays, forecast } from "../src/features/insights/forecast.js";
 import { utcToday } from "../src/features/insights/snapshots.js";
+import { newToken } from "../src/features/intakes/repository.js";
 import { progressOf } from "../src/features/projects/progress.js";
 import { createProjectsRepository } from "../src/features/projects/repository.js";
 import { previousMonday, type WeeklySummary } from "../src/features/updates/generator.js";
@@ -168,7 +171,7 @@ export async function seedDemo(
   orgId: string,
   now: Date = new Date(),
   clientUserId?: string
-): Promise<void> {
+): Promise<SeededIntakes> {
   const projectIds: string[] = [];
   const today = utcToday(now);
   const ago = (hours: number) => new Date(now.getTime() - hours * HOUR);
@@ -505,6 +508,118 @@ export async function seedDemo(
       });
     }
   }
+  return seedIntakes(db, orgId, now);
+}
+
+export type SeededIntakes = {
+  /** Raw tokens, available only now: the database keeps their hashes. */
+  publicToken: string | null;
+  inviteToken: string;
+};
+
+const INTAKE_FIELDS = {
+  contactPhone: "081234567890",
+  targetUsers: "Karyawan dan pelanggan",
+  references: "",
+};
+
+/**
+ * "Calon project" demo rows: one public link, one invite with a draft and two submitted intakes
+ * (one with a template type). Idempotent: only rows made by the seed (created by a seed actor)
+ * are rebuilt, so their tokens are fresh on every run; real links are never touched. A real
+ * live public link stays: no second one is created and `publicToken` is null.
+ */
+export async function seedIntakes(db: Db, orgId: string, now: Date): Promise<SeededIntakes> {
+  const ago = (days: number) => new Date(now.getTime() - days * DAY);
+  return db.transaction(async (tx) => {
+    const old = await tx
+      .select({ id: intakeLinks.id })
+      .from(intakeLinks)
+      .where(and(eq(intakeLinks.orgId, orgId), eq(intakeLinks.createdBy, RINA.id)));
+    const oldIds = old.map((l) => l.id);
+    if (oldIds.length > 0) {
+      await tx
+        .delete(intakes)
+        .where(and(eq(intakes.orgId, orgId), inArray(intakes.linkId, oldIds)));
+      await tx.delete(intakeLinks).where(inArray(intakeLinks.id, oldIds));
+    }
+
+    const [live] = await tx
+      .select({ id: intakeLinks.id })
+      .from(intakeLinks)
+      .where(
+        and(
+          eq(intakeLinks.orgId, orgId),
+          eq(intakeLinks.kind, "public"),
+          sql`${intakeLinks.revokedAt} is null`
+        )
+      );
+    let publicToken: string | null = null;
+    let publicLinkId = live?.id;
+    if (!publicLinkId) {
+      const { token, hash } = newToken();
+      const [row] = await tx
+        .insert(intakeLinks)
+        .values({ orgId, kind: "public", tokenHash: hash, createdBy: RINA.id })
+        .returning({ id: intakeLinks.id });
+      publicToken = token;
+      publicLinkId = (row as { id: string }).id;
+    }
+
+    const submitted = (n: number, v: Partial<typeof intakes.$inferInsert>) => ({
+      ...INTAKE_FIELDS,
+      orgId,
+      linkId: publicLinkId as string,
+      status: "submitted" as const,
+      submittedAt: ago(n),
+      createdAt: ago(n),
+      ...v,
+    });
+    await tx.insert(intakes).values([
+      submitted(1, {
+        companyName: "PT Sinar Dunia",
+        contactName: "Dewi Lestari",
+        contactEmail: "dewi@sinardunia.example",
+        projectTitle: "Website Profil Perusahaan",
+        projectType: "website",
+        goals: "Meningkatkan kredibilitas perusahaan dan menjaring prospek baru.",
+        scope: "Lima halaman utama, formulir kontak, blog sederhana.",
+        budgetRange: "50_150jt",
+      }),
+      submitted(3, {
+        companyName: "CV Maju Bersama",
+        contactName: "Anton Wijaya",
+        contactEmail: "anton@majubersama.example",
+        projectTitle: "Sistem Pelacakan Armada",
+        projectType: "lainnya",
+        goals: "Memantau posisi dan jadwal servis kendaraan operasional.",
+        scope: "Peta langsung, riwayat perjalanan, pengingat servis.",
+        targetDate: addDays(utcToday(now), 120),
+        budgetRange: "150_500jt",
+      }),
+    ]);
+
+    const { token: inviteToken, hash } = newToken();
+    const [invite] = await tx
+      .insert(intakeLinks)
+      .values({
+        orgId,
+        kind: "invite",
+        tokenHash: hash,
+        label: "Undangan Pak Rudi",
+        createdBy: RINA.id,
+      })
+      .returning({ id: intakeLinks.id });
+    await tx.insert(intakes).values({
+      orgId,
+      linkId: (invite as { id: string }).id,
+      status: "draft",
+      companyName: "PT Rudi Jaya",
+      contactName: "Rudi Hartono",
+      contactEmail: "rudi@rudijaya.example",
+    });
+    return { publicToken, inviteToken };
+  });
 }
 
 export const SEED_CLIENT = { name: BUDI.name, email: "budi.demo@example.test" };
@@ -513,17 +628,26 @@ type SeedEnv = Record<string, string | undefined>;
 
 /** CLI entry: guards, then seeds. `db` is injectable for tests. */
 export async function runSeed(env: SeedEnv, db?: Db, now?: Date): Promise<void> {
+  const report = (r: SeededIntakes) => {
+    // The raw tokens exist only now; local testing needs them.
+    console.log(`intake invite token: ${r.inviteToken}`);
+    console.log(
+      r.publicToken
+        ? `intake public token: ${r.publicToken}`
+        : "intake public link: a live one already exists, left untouched"
+    );
+  };
   if (env.NODE_ENV === "production") throw new Error("db:seed refuses to run in production");
   const orgId = env.SEED_ORG_ID?.trim();
   const clientUserId = env.SEED_CLIENT_USER_ID?.trim() || undefined;
   if (!orgId) throw new Error("SEED_ORG_ID is required (the id of the demo org in monexa-auth)");
-  if (db) return seedDemo(db, orgId, now, clientUserId);
+  if (db) return report(await seedDemo(db, orgId, now, clientUserId));
   const url = env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required");
   const { createDb } = await import("../src/db/client.js");
   const handle = createDb(url, 1);
   try {
-    await seedDemo(handle.db, orgId, now, clientUserId);
+    report(await seedDemo(handle.db, orgId, now, clientUserId));
     console.log(`seeded demo data into org ${orgId}`);
   } finally {
     await handle.close();

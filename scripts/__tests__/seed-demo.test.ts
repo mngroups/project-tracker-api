@@ -5,6 +5,8 @@ import type { Db } from "../../src/db/client.js";
 import {
   activities,
   attachments,
+  intakeLinks,
+  intakes,
   milestones,
   progressSnapshots,
   projectMembers,
@@ -182,5 +184,39 @@ describe("runSeed", () => {
   });
   it("seeds when allowed", async () => {
     await runSeed({ NODE_ENV: "development", SEED_ORG_ID: ORG }, db, NOW);
+  });
+});
+
+describe("seedDemo intakes", () => {
+  const ORG_I = "00000000-0000-4000-8000-0000000000c9";
+
+  it("seeds a public link, an invite draft and two submitted intakes, idempotently", async () => {
+    const first = await seedDemo(db, ORG_I, NOW);
+    expect(first.publicToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first.inviteToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const rows = await db.select().from(intakes).where(eq(intakes.orgId, ORG_I));
+    expect(rows.map((r) => r.status).sort()).toEqual(["draft", "submitted", "submitted"]);
+    expect(rows.some((r) => r.status === "submitted" && r.projectType === "website")).toBe(true);
+    const links = await db.select().from(intakeLinks).where(eq(intakeLinks.orgId, ORG_I));
+    expect(links.map((l) => l.kind).sort()).toEqual(["invite", "public"]);
+
+    const second = await seedDemo(db, ORG_I, NOW);
+    expect(second.publicToken).not.toBe(first.publicToken);
+    expect(await db.select().from(intakes).where(eq(intakes.orgId, ORG_I))).toHaveLength(3);
+    expect(await db.select().from(intakeLinks).where(eq(intakeLinks.orgId, ORG_I))).toHaveLength(2);
+  });
+
+  it("leaves a real public link alone and creates no second one", async () => {
+    const ORG_R = "00000000-0000-4000-8000-0000000000ca";
+    await db
+      .insert(intakeLinks)
+      .values({ orgId: ORG_R, kind: "public", tokenHash: "real", createdBy: "real-user" });
+    const out = await seedDemo(db, ORG_R, NOW);
+    expect(out.publicToken).toBeNull();
+    const links = await db.select().from(intakeLinks).where(eq(intakeLinks.orgId, ORG_R));
+    expect(links.filter((l) => l.kind === "public")).toHaveLength(1);
+    expect(links.find((l) => l.tokenHash === "real")).toBeTruthy();
+    await seedDemo(db, ORG_R, NOW);
+    expect(await db.select().from(intakeLinks).where(eq(intakeLinks.orgId, ORG_R))).toHaveLength(2);
   });
 });
