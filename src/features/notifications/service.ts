@@ -2,6 +2,7 @@ import type { Caller } from "../../auth-context.js";
 import type { ActivitiesRepository } from "../activities/repository.js";
 import type { HomeRepository } from "../home/repository.js";
 import type { PendingIntake } from "../intakes/schema.js";
+import type { UatUpcoming } from "../uat/schema.js";
 import type { Notifications } from "./schema.js";
 
 /** Business logic: no Fastify, no SQL. */
@@ -12,7 +13,8 @@ const approvalHref = (projectId: string, milestoneId: string) =>
 export function createNotificationsService(
   repo: ActivitiesRepository,
   home: HomeRepository,
-  pendingIntakes: (caller: Caller) => Promise<PendingIntake[]>
+  pendingIntakes: (caller: Caller) => Promise<PendingIntake[]>,
+  uatUpcoming: (caller: Caller) => Promise<UatUpcoming[]> = async () => []
 ) {
   return {
     async list(
@@ -21,10 +23,11 @@ export function createNotificationsService(
       canApprove: boolean,
       canManageIntakes = false
     ): Promise<Notifications> {
-      const [{ rows, total }, awaiting, intakes] = await Promise.all([
+      const [{ rows, total }, awaiting, intakes, uat] = await Promise.all([
         repo.unseenItems(caller, caller.canSeeInternal, limit),
         canApprove ? home.awaiting(caller) : Promise.resolve([]),
         canManageIntakes ? pendingIntakes(caller) : Promise.resolve([]),
+        uatUpcoming(caller),
       ]);
       return {
         awaiting: awaiting.map((a) => ({
@@ -36,6 +39,7 @@ export function createNotificationsService(
           href: approvalHref(a.milestone.projectId, a.milestone.id),
         })),
         intakes_pending: intakes,
+        uat_upcoming: uat,
         items: rows.map((r) => ({
           id: r.id,
           type: r.type,

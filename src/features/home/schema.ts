@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PROJECT_HEALTHS, PROJECT_STATUSES } from "../../db/schema/index.js";
 import { noteSchema } from "../notes/schema.js";
+import { awaitingUatSchema } from "../uat/schema.js";
 import { weeklyUpdateSchema } from "../updates/schema.js";
 
 export const homeSchema = z.object({
@@ -13,6 +14,8 @@ export const homeSchema = z.object({
       due_date: z.iso.date().nullable(),
       submitted_at: z.string(),
       submitted_by_name: z.string(),
+      /** The open UAT session, so the page can say "UAT Sprint 2 · Kamis 14:00". */
+      uat: awaitingUatSchema.nullable(),
     })
   ),
   projects: z.array(

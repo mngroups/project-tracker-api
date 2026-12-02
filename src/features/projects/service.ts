@@ -67,6 +67,7 @@ export const toTask = (t: TaskRow): TaskItem => ({
   due_date: t.dueDate,
   position: t.position,
   is_internal: t.isInternal,
+  source: t.source,
 });
 
 /** Progress counts only client-visible tasks, so a PM quotes the same number the client sees. */
@@ -114,6 +115,8 @@ export function createProjectsService(
       }),
       description: row.description,
       completed_at: row.completedAt?.toISOString() ?? null,
+      staging_url: row.stagingUrl,
+      staging_version: row.stagingVersion,
       intake_id: caller.scope === "org" ? row.intakeId : null,
       milestones: ms.map((m) => toMilestone(m, byMilestone.get(m.id) ?? [])),
     };
@@ -136,6 +139,8 @@ export function createProjectsService(
     ...(body.pm_name !== undefined && { pmName: body.pm_name }),
     ...(body.pm_email !== undefined && { pmEmail: body.pm_email }),
     ...(body.pm_phone !== undefined && { pmPhone: body.pm_phone }),
+    ...(body.staging_url !== undefined && { stagingUrl: body.staging_url }),
+    ...(body.staging_version !== undefined && { stagingVersion: body.staging_version }),
   });
 
   return {

@@ -14,6 +14,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { intakes } from "./intakes.js";
+import { uatScenarios } from "./uat.js";
 
 export const PROJECT_STATUSES = [
   "planning",
@@ -31,6 +32,7 @@ export const MILESTONE_STATUSES = [
   "changes_requested",
 ] as const;
 export const TASK_STATUSES = ["todo", "in_progress", "done"] as const;
+export const TASK_SOURCES = ["uat"] as const;
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const orgId = () => uuid("org_id").notNull();
@@ -56,6 +58,9 @@ export const projects = pgTable(
     pmEmail: varchar("pm_email", { length: 254 }),
     /** WhatsApp number in international form, digits only (e.g. 6281234567890). */
     pmPhone: varchar("pm_phone", { length: 20 }),
+    /** "Lingkungan uji": where the client tries the work; a UAT session may override it. */
+    stagingUrl: varchar("staging_url", { length: 500 }),
+    stagingVersion: varchar("staging_version", { length: 50 }),
     status: text("status", { enum: PROJECT_STATUSES }).notNull().default("planning"),
     health: text("health", { enum: PROJECT_HEALTHS }).notNull().default("on_track"),
     startDate: date("start_date", { mode: "string" }),
@@ -123,11 +128,17 @@ export const tasks = pgTable(
     dueDate: date("due_date", { mode: "string" }),
     position: integer("position").notNull(),
     isInternal: boolean("is_internal").notNull().default(false),
+    /** `uat`: a finding from a UAT session (shown as "Temuan UAT"). */
+    source: text("source", { enum: TASK_SOURCES }),
+    uatScenarioId: uuid("uat_scenario_id").references((): AnyPgColumn => uatScenarios.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("tasks_status_check", sql`${t.status} in ('todo', 'in_progress', 'done')`),
+    check("tasks_source_check", sql`${t.source} in ('uat')`),
     index("tasks_milestone_position_idx").on(t.milestoneId, t.position),
     index("tasks_project_idx").on(t.projectId),
   ]

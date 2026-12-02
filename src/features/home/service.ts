@@ -76,6 +76,7 @@ export function createHomeService(
         };
       });
 
+      const stagingOf = new Map(list.map((p) => [p.id, p.stagingUrl]));
       const get = (type: string) => acts.get(type as never) ?? 0;
       return {
         awaiting: awaiting.map((a) => ({
@@ -86,6 +87,12 @@ export function createHomeService(
           due_date: a.milestone.dueDate,
           submitted_at: a.submittedAt.toISOString(),
           submitted_by_name: a.submittedBy,
+          uat: a.uat && {
+            starts_at: a.uat.startsAt.toISOString(),
+            meeting_url: a.uat.meetingUrl,
+            staging_url: a.uat.stagingUrl ?? stagingOf.get(a.milestone.projectId) ?? null,
+            round: a.uat.round,
+          },
         })),
         projects: items,
         insights: {

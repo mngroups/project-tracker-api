@@ -10,6 +10,8 @@ import {
   projectNotes,
   projects,
   tasks,
+  type UatSessionRow,
+  uatSessions,
 } from "../../db/schema/index.js";
 import { type ScopeCaller, visibleProjects } from "../projects/scope.js";
 
@@ -18,6 +20,8 @@ export type AwaitingRow = {
   projectName: string;
   submittedAt: Date;
   submittedBy: string;
+  /** The open UAT session of the milestone, if it has one. */
+  uat: UatSessionRow | null;
 };
 
 /** Queries for the home page; every one filters by `org_id`. */
@@ -146,6 +150,20 @@ export function createHomeRepository(db: Db) {
         )
         .orderBy(activities.milestoneId, desc(activities.createdAt));
       const byMilestone = new Map(subs.map((s) => [s.milestoneId, s]));
+      const sessions = await db
+        .select()
+        .from(uatSessions)
+        .where(
+          and(
+            eq(uatSessions.orgId, caller.orgId),
+            inArray(
+              uatSessions.milestoneId,
+              rows.map((r) => r.milestone.id)
+            ),
+            inArray(uatSessions.status, ["scheduled", "in_review"])
+          )
+        );
+      const uatBy = new Map(sessions.map((s) => [s.milestoneId, s]));
       return rows
         .map((r) => {
           const sub = byMilestone.get(r.milestone.id);
@@ -154,6 +172,7 @@ export function createHomeRepository(db: Db) {
             projectName: r.projectName,
             submittedAt: sub?.at ?? r.milestone.updatedAt,
             submittedBy: sub?.by ?? "",
+            uat: uatBy.get(r.milestone.id) ?? null,
           };
         })
         .sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime());

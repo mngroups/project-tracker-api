@@ -29,6 +29,9 @@ export const ACTIVITY_TYPES = [
   "project_health_changed",
   "target_date_changed",
   "project_created_from_intake",
+  "uat_scheduled",
+  "uat_scenario_failed",
+  "uat_completed",
 ] as const;
 
 const orgId = () => uuid("org_id").notNull();

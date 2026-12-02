@@ -1855,6 +1855,71 @@
                             "additionalProperties": false
                           }
                         },
+                        "uat_upcoming": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "session_id": {
+                                "type": "string"
+                              },
+                              "project_id": {
+                                "type": "string"
+                              },
+                              "project_name": {
+                                "type": "string"
+                              },
+                              "milestone_id": {
+                                "type": "string"
+                              },
+                              "milestone_title": {
+                                "type": "string"
+                              },
+                              "round": {
+                                "type": "number"
+                              },
+                              "starts_at": {
+                                "type": "string"
+                              },
+                              "meeting_url": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "staging_url": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "starts_in_minutes": {
+                                "type": "number"
+                              },
+                              "soon": {
+                                "type": "boolean"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "session_id",
+                              "project_id",
+                              "project_name",
+                              "milestone_id",
+                              "milestone_title",
+                              "round",
+                              "starts_at",
+                              "meeting_url",
+                              "staging_url",
+                              "starts_in_minutes",
+                              "soon",
+                              "label",
+                              "href"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "items": {
                           "type": "array",
                           "items": {
@@ -1877,7 +1942,10 @@
                                   "project_status_changed",
                                   "project_health_changed",
                                   "target_date_changed",
-                                  "project_created_from_intake"
+                                  "project_created_from_intake",
+                                  "uat_scheduled",
+                                  "uat_scenario_failed",
+                                  "uat_completed"
                                 ]
                               },
                               "actor_name": {
@@ -1929,6 +1997,7 @@
                       "required": [
                         "awaiting",
                         "intakes_pending",
+                        "uat_upcoming",
                         "items",
                         "unseen_count"
                       ],
@@ -2035,7 +2104,10 @@
                                   "project_status_changed",
                                   "project_health_changed",
                                   "target_date_changed",
-                                  "project_created_from_intake"
+                                  "project_created_from_intake",
+                                  "uat_scheduled",
+                                  "uat_scenario_failed",
+                                  "uat_completed"
                                 ]
                               },
                               "actor_id": {
@@ -2534,6 +2606,16 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "staging_url": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "staging_version": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 50
+                  },
                   "code": {
                     "type": "string",
                     "minLength": 1,
@@ -2727,6 +2809,14 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "staging_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "staging_version": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "intake_id": {
                           "nullable": true,
                           "type": "string"
@@ -2816,6 +2906,13 @@
                                     },
                                     "is_internal": {
                                       "type": "boolean"
+                                    },
+                                    "source": {
+                                      "nullable": true,
+                                      "type": "string",
+                                      "enum": [
+                                        "uat"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -2826,7 +2923,8 @@
                                     "assignee_name",
                                     "due_date",
                                     "position",
-                                    "is_internal"
+                                    "is_internal",
+                                    "source"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -2868,6 +2966,8 @@
                         "updated_at",
                         "description",
                         "completed_at",
+                        "staging_url",
+                        "staging_version",
                         "intake_id",
                         "milestones"
                       ],
@@ -3169,6 +3269,14 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "staging_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "staging_version": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "intake_id": {
                           "nullable": true,
                           "type": "string"
@@ -3258,6 +3366,13 @@
                                     },
                                     "is_internal": {
                                       "type": "boolean"
+                                    },
+                                    "source": {
+                                      "nullable": true,
+                                      "type": "string",
+                                      "enum": [
+                                        "uat"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -3268,7 +3383,8 @@
                                     "assignee_name",
                                     "due_date",
                                     "position",
-                                    "is_internal"
+                                    "is_internal",
+                                    "source"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -3310,6 +3426,8 @@
                         "updated_at",
                         "description",
                         "completed_at",
+                        "staging_url",
+                        "staging_version",
                         "intake_id",
                         "milestones"
                       ],
@@ -3337,6 +3455,16 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "staging_url": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "staging_version": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 50
+                  },
                   "code": {
                     "type": "string",
                     "minLength": 1,
@@ -3528,6 +3656,14 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "staging_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "staging_version": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "intake_id": {
                           "nullable": true,
                           "type": "string"
@@ -3617,6 +3753,13 @@
                                     },
                                     "is_internal": {
                                       "type": "boolean"
+                                    },
+                                    "source": {
+                                      "nullable": true,
+                                      "type": "string",
+                                      "enum": [
+                                        "uat"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -3627,7 +3770,8 @@
                                     "assignee_name",
                                     "due_date",
                                     "position",
-                                    "is_internal"
+                                    "is_internal",
+                                    "source"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -3669,6 +3813,8 @@
                         "updated_at",
                         "description",
                         "completed_at",
+                        "staging_url",
+                        "staging_version",
                         "intake_id",
                         "milestones"
                       ],
@@ -4155,6 +4301,13 @@
                               },
                               "is_internal": {
                                 "type": "boolean"
+                              },
+                              "source": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "uat"
+                                ]
                               }
                             },
                             "required": [
@@ -4165,7 +4318,8 @@
                               "assignee_name",
                               "due_date",
                               "position",
-                              "is_internal"
+                              "is_internal",
+                              "source"
                             ],
                             "additionalProperties": false
                           }
@@ -4451,6 +4605,13 @@
                               },
                               "is_internal": {
                                 "type": "boolean"
+                              },
+                              "source": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "uat"
+                                ]
                               }
                             },
                             "required": [
@@ -4461,7 +4622,8 @@
                               "assignee_name",
                               "due_date",
                               "position",
-                              "is_internal"
+                              "is_internal",
+                              "source"
                             ],
                             "additionalProperties": false
                           }
@@ -4714,6 +4876,13 @@
                               },
                               "is_internal": {
                                 "type": "boolean"
+                              },
+                              "source": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "uat"
+                                ]
                               }
                             },
                             "required": [
@@ -4724,7 +4893,8 @@
                               "assignee_name",
                               "due_date",
                               "position",
-                              "is_internal"
+                              "is_internal",
+                              "source"
                             ],
                             "additionalProperties": false
                           }
@@ -4908,6 +5078,13 @@
                               },
                               "is_internal": {
                                 "type": "boolean"
+                              },
+                              "source": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "uat"
+                                ]
                               }
                             },
                             "required": [
@@ -4918,7 +5095,8 @@
                               "assignee_name",
                               "due_date",
                               "position",
-                              "is_internal"
+                              "is_internal",
+                              "source"
                             ],
                             "additionalProperties": false
                           }
@@ -5102,6 +5280,13 @@
                               },
                               "is_internal": {
                                 "type": "boolean"
+                              },
+                              "source": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "uat"
+                                ]
                               }
                             },
                             "required": [
@@ -5112,7 +5297,8 @@
                               "assignee_name",
                               "due_date",
                               "position",
-                              "is_internal"
+                              "is_internal",
+                              "source"
                             ],
                             "additionalProperties": false
                           }
@@ -5141,6 +5327,1129 @@
                     "data"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/milestones/{mid}/uat": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "starts_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "duration_minutes": {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 480
+                  },
+                  "meeting_url": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "staging_url": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "build_version": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 50
+                  },
+                  "review_until": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "scenarios": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "steps": {
+                          "type": "string",
+                          "maxLength": 1000
+                        },
+                        "task_id": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": [
+                        "title"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "starts_at"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "mid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "milestone_id": {
+                          "type": "string"
+                        },
+                        "round": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "scheduled",
+                            "in_review",
+                            "passed",
+                            "failed",
+                            "cancelled"
+                          ]
+                        },
+                        "starts_at": {
+                          "type": "string"
+                        },
+                        "ends_at": {
+                          "type": "string"
+                        },
+                        "duration_minutes": {
+                          "type": "number"
+                        },
+                        "meeting_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "staging_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "build_version": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "review_until": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "scenarios": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "task_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "steps": {
+                                "type": "string"
+                              },
+                              "position": {
+                                "type": "number"
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "untested",
+                                  "passed",
+                                  "failed"
+                                ]
+                              },
+                              "client_note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "tested_by_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "tested_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "followup_task_id": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "task_id",
+                              "title",
+                              "steps",
+                              "position",
+                              "result",
+                              "client_note",
+                              "tested_by_name",
+                              "tested_at",
+                              "followup_task_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "milestone_id",
+                        "round",
+                        "status",
+                        "starts_at",
+                        "ends_at",
+                        "duration_minutes",
+                        "meeting_url",
+                        "staging_url",
+                        "build_version",
+                        "review_until",
+                        "notes",
+                        "created_by",
+                        "created_at",
+                        "updated_at",
+                        "scenarios"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "mid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "session": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "milestone_id": {
+                              "type": "string"
+                            },
+                            "round": {
+                              "type": "number"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "scheduled",
+                                "in_review",
+                                "passed",
+                                "failed",
+                                "cancelled"
+                              ]
+                            },
+                            "starts_at": {
+                              "type": "string"
+                            },
+                            "ends_at": {
+                              "type": "string"
+                            },
+                            "duration_minutes": {
+                              "type": "number"
+                            },
+                            "meeting_url": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "staging_url": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "build_version": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "review_until": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            "notes": {
+                              "type": "string"
+                            },
+                            "created_by": {
+                              "type": "string"
+                            },
+                            "created_at": {
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            },
+                            "scenarios": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "task_id": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "steps": {
+                                    "type": "string"
+                                  },
+                                  "position": {
+                                    "type": "number"
+                                  },
+                                  "result": {
+                                    "type": "string",
+                                    "enum": [
+                                      "untested",
+                                      "passed",
+                                      "failed"
+                                    ]
+                                  },
+                                  "client_note": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "tested_by_name": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "tested_at": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "followup_task_id": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "task_id",
+                                  "title",
+                                  "steps",
+                                  "position",
+                                  "result",
+                                  "client_note",
+                                  "tested_by_name",
+                                  "tested_at",
+                                  "followup_task_id"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "milestone_id",
+                            "round",
+                            "status",
+                            "starts_at",
+                            "ends_at",
+                            "duration_minutes",
+                            "meeting_url",
+                            "staging_url",
+                            "build_version",
+                            "review_until",
+                            "notes",
+                            "created_by",
+                            "created_at",
+                            "updated_at",
+                            "scenarios"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "earlier_rounds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "round": {
+                                "type": "number"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "scheduled",
+                                  "in_review",
+                                  "passed",
+                                  "failed",
+                                  "cancelled"
+                                ]
+                              },
+                              "starts_at": {
+                                "type": "string"
+                              },
+                              "scenario_count": {
+                                "type": "number"
+                              },
+                              "passed_count": {
+                                "type": "number"
+                              },
+                              "failed_count": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "round",
+                              "status",
+                              "starts_at",
+                              "scenario_count",
+                              "passed_count",
+                              "failed_count"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "effective_staging_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "effective_build_version": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "session",
+                        "earlier_rounds",
+                        "effective_staging_url",
+                        "effective_build_version"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/uat/{sid}": {
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "starts_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "duration_minutes": {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 480
+                  },
+                  "meeting_url": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "staging_url": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "build_version": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 50
+                  },
+                  "review_until": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "scenarios": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "steps": {
+                          "type": "string",
+                          "maxLength": 1000
+                        },
+                        "task_id": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "required": [
+                        "title"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "sid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "milestone_id": {
+                          "type": "string"
+                        },
+                        "round": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "scheduled",
+                            "in_review",
+                            "passed",
+                            "failed",
+                            "cancelled"
+                          ]
+                        },
+                        "starts_at": {
+                          "type": "string"
+                        },
+                        "ends_at": {
+                          "type": "string"
+                        },
+                        "duration_minutes": {
+                          "type": "number"
+                        },
+                        "meeting_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "staging_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "build_version": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "review_until": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "scenarios": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "task_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "steps": {
+                                "type": "string"
+                              },
+                              "position": {
+                                "type": "number"
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "untested",
+                                  "passed",
+                                  "failed"
+                                ]
+                              },
+                              "client_note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "tested_by_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "tested_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "followup_task_id": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "task_id",
+                              "title",
+                              "steps",
+                              "position",
+                              "result",
+                              "client_note",
+                              "tested_by_name",
+                              "tested_at",
+                              "followup_task_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "milestone_id",
+                        "round",
+                        "status",
+                        "starts_at",
+                        "ends_at",
+                        "duration_minutes",
+                        "meeting_url",
+                        "staging_url",
+                        "build_version",
+                        "review_until",
+                        "notes",
+                        "created_by",
+                        "created_at",
+                        "updated_at",
+                        "scenarios"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/uat/{sid}/scenarios/{scid}/result": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "result": {
+                    "type": "string",
+                    "enum": [
+                      "passed",
+                      "failed"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "result"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "sid",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "scid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "milestone_id": {
+                          "type": "string"
+                        },
+                        "round": {
+                          "type": "number"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "scheduled",
+                            "in_review",
+                            "passed",
+                            "failed",
+                            "cancelled"
+                          ]
+                        },
+                        "starts_at": {
+                          "type": "string"
+                        },
+                        "ends_at": {
+                          "type": "string"
+                        },
+                        "duration_minutes": {
+                          "type": "number"
+                        },
+                        "meeting_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "staging_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "build_version": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "review_until": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "created_by": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "scenarios": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "task_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "steps": {
+                                "type": "string"
+                              },
+                              "position": {
+                                "type": "number"
+                              },
+                              "result": {
+                                "type": "string",
+                                "enum": [
+                                  "untested",
+                                  "passed",
+                                  "failed"
+                                ]
+                              },
+                              "client_note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "tested_by_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "tested_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "followup_task_id": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "task_id",
+                              "title",
+                              "steps",
+                              "position",
+                              "result",
+                              "client_note",
+                              "tested_by_name",
+                              "tested_at",
+                              "followup_task_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "milestone_id",
+                        "round",
+                        "status",
+                        "starts_at",
+                        "ends_at",
+                        "duration_minutes",
+                        "meeting_url",
+                        "staging_url",
+                        "build_version",
+                        "review_until",
+                        "notes",
+                        "created_by",
+                        "created_at",
+                        "updated_at",
+                        "scenarios"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/uat/{sid}/calendar.ics": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "sid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -5676,6 +6985,13 @@
                         },
                         "is_internal": {
                           "type": "boolean"
+                        },
+                        "source": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "uat"
+                          ]
                         }
                       },
                       "required": [
@@ -5686,7 +7002,8 @@
                         "assignee_name",
                         "due_date",
                         "position",
-                        "is_internal"
+                        "is_internal",
+                        "source"
                       ],
                       "additionalProperties": false
                     }
@@ -5833,6 +7150,13 @@
                         },
                         "is_internal": {
                           "type": "boolean"
+                        },
+                        "source": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "uat"
+                          ]
                         }
                       },
                       "required": [
@@ -5843,7 +7167,8 @@
                         "assignee_name",
                         "due_date",
                         "position",
-                        "is_internal"
+                        "is_internal",
+                        "source"
                       ],
                       "additionalProperties": false
                     }
@@ -6038,6 +7363,13 @@
                         },
                         "is_internal": {
                           "type": "boolean"
+                        },
+                        "source": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "uat"
+                          ]
                         }
                       },
                       "required": [
@@ -6048,7 +7380,8 @@
                         "assignee_name",
                         "due_date",
                         "position",
-                        "is_internal"
+                        "is_internal",
+                        "source"
                       ],
                       "additionalProperties": false
                     }
@@ -6716,7 +8049,10 @@
                                       "project_status_changed",
                                       "project_health_changed",
                                       "target_date_changed",
-                                      "project_created_from_intake"
+                                      "project_created_from_intake",
+                                      "uat_scheduled",
+                                      "uat_scenario_failed",
+                                      "uat_completed"
                                     ]
                                   }
                                 },
@@ -6939,6 +8275,33 @@
                               },
                               "submitted_by_name": {
                                 "type": "string"
+                              },
+                              "uat": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "starts_at": {
+                                    "type": "string"
+                                  },
+                                  "meeting_url": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "staging_url": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "round": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "starts_at",
+                                  "meeting_url",
+                                  "staging_url",
+                                  "round"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -6948,7 +8311,8 @@
                               "milestone_title",
                               "due_date",
                               "submitted_at",
-                              "submitted_by_name"
+                              "submitted_by_name",
+                              "uat"
                             ],
                             "additionalProperties": false
                           }
@@ -7096,7 +8460,10 @@
                                                 "project_status_changed",
                                                 "project_health_changed",
                                                 "target_date_changed",
-                                                "project_created_from_intake"
+                                                "project_created_from_intake",
+                                                "uat_scheduled",
+                                                "uat_scenario_failed",
+                                                "uat_completed"
                                               ]
                                             }
                                           },

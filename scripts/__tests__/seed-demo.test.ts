@@ -14,6 +14,8 @@ import {
   projects,
   projectViews,
   tasks,
+  uatScenarios,
+  uatSessions,
   weeklyUpdates,
 } from "../../src/db/schema/index.js";
 import { buildSubmitSchema } from "../../src/features/intakes/forms/answers.js";
@@ -67,7 +69,7 @@ describe("seedDemo", () => {
       [
         ["Discovery", "approved"],
         ["Desain UI & Prototipe", "awaiting_approval"],
-        ["Pengembangan", "in_progress"],
+        ["Pengembangan", "awaiting_approval"],
         ["Uji & Peluncuran", "pending"],
       ].sort()
     );
@@ -101,6 +103,22 @@ describe("seedDemo", () => {
     expect(snaps.length).toBeGreaterThanOrEqual(14);
     const files = await db.select().from(attachments);
     expect(files.some((f) => f.fileName === "wireframe-v2.pdf")).toBe(true);
+
+    expect(portal).toMatchObject({
+      stagingUrl: "https://staging.contoh.id",
+      stagingVersion: "v0.4.0",
+    });
+    const sessions = await db.select().from(uatSessions);
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ status: "scheduled", round: 1 });
+    expect(sessions[0]?.startsAt.getTime() - NOW.getTime()).toBe(30 * 60_000);
+    expect(sessions[0]?.meetingUrl).toMatch(/^https:\/\//);
+    const scenarios = await db.select().from(uatScenarios);
+    expect(scenarios.map((x) => x.title)).toEqual([
+      "Login SSO",
+      "Dashboard ringkasan",
+      "Halaman milestone",
+    ]);
   });
 });
 

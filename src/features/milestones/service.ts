@@ -1,6 +1,6 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
-import type { MilestoneRow } from "../../db/schema/index.js";
+import type { MilestoneRow, UatSessionRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import type { MilestoneItem } from "../projects/schema.js";
@@ -23,11 +23,30 @@ const DECISION_TYPES = {
   request_changes: "milestone_changes_requested",
 } as const;
 
+/**
+ * What a decision does when the milestone has an open UAT session (see `features/uat/hooks.ts`).
+ * `beforeDecision` may refuse; both run in the decision's transaction.
+ */
+export type UatDecisionHooks = {
+  beforeDecision(
+    caller: Caller,
+    milestone: MilestoneRow,
+    action: "approve" | "request_changes"
+  ): Promise<UatSessionRow | null>;
+  afterDecision(
+    caller: Caller,
+    session: UatSessionRow,
+    milestone: MilestoneRow,
+    action: "approve" | "request_changes"
+  ): Promise<void>;
+};
+
 /** Business logic: no Fastify, no SQL. */
 export function createMilestonesService(
   repo: MilestonesRepository,
   projects: ProjectsRepository,
-  activity: ActivityRecorder
+  activity: ActivityRecorder,
+  uat?: UatDecisionHooks
 ) {
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
     if (!(await projects.findProject(caller, projectId))) {
@@ -59,6 +78,7 @@ export function createMilestonesService(
     const to = nextStatus(action, current.status);
     if (!to) throw new AppError(422, MESSAGES.badStatus);
     const decided = action !== "submit";
+    const session = uat && decided ? await uat.beforeDecision(caller, current, action) : null;
     // Zero rows: the status changed since the read (e.g. a concurrent approve).
     const row = await repo.setStatus(caller.orgId, projectId, id, current.status, {
       status: to,
@@ -69,6 +89,7 @@ export function createMilestonesService(
     });
     if (!row) throw new AppError(422, MESSAGES.badStatus);
     await projects.touch(caller.orgId, projectId);
+    if (uat && session && decided) await uat.afterDecision(caller, session, row, action);
     await activity.record(caller, {
       projectId,
       milestoneId: id,

@@ -49,7 +49,7 @@ import { intakeRoutes } from "./features/intakes/routes.js";
 import { createIntakesService } from "./features/intakes/service.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
-import { createMilestonesService } from "./features/milestones/service.js";
+import { createMilestonesService, type MilestonesService } from "./features/milestones/service.js";
 import { createNotesRepository } from "./features/notes/repository.js";
 import { noteRoutes } from "./features/notes/routes.js";
 import { createNotesService } from "./features/notes/service.js";
@@ -61,6 +61,10 @@ import { createProjectsService } from "./features/projects/service.js";
 import { createTasksRepository } from "./features/tasks/repository.js";
 import { taskRoutes } from "./features/tasks/routes.js";
 import { createTasksService } from "./features/tasks/service.js";
+import { createUatHooks } from "./features/uat/hooks.js";
+import { createUatRepository } from "./features/uat/repository.js";
+import { uatRoutes } from "./features/uat/routes.js";
+import { createUatService, type UatService } from "./features/uat/service.js";
 import { generateWeeklyUpdates, previousMonday } from "./features/updates/generator.js";
 import { createUpdatesRepository } from "./features/updates/repository.js";
 import { updateRoutes } from "./features/updates/routes.js";
@@ -239,21 +243,58 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }),
   });
   await app.register(intakeRoutes, { service: intakesService });
+  const milestonesRepo = createMilestonesRepository(opts.db);
+  const tasksRepo = createTasksRepository(opts.db);
+  const uatRepo = createUatRepository(opts.db);
+
+  // A milestone decision and a UAT write touch several tables: run them in one transaction, on
+  // services built over the transaction's connection.
+  const appUrl = env.CORS_ORIGINS[0];
+  const wire = (d: Db) => {
+    const act = createActivityRecorder(createActivitiesRepository(d));
+    const pRepo = createProjectsRepository(d);
+    const mRepo = createMilestonesRepository(d);
+    const uRepo = createUatRepository(d);
+    const hooks = createUatHooks(uRepo, pRepo, createTasksRepository(d), act);
+    const milestones = createMilestonesService(mRepo, pRepo, act, hooks);
+    return { milestones, uat: createUatService(uRepo, milestones, mRepo, pRepo, act, { appUrl }) };
+  };
+  const atomic = <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> =>
+    opts.db.transaction((tx) => fn(wire(tx as unknown as Db)));
+
+  const milestonesService: MilestonesService = {
+    ...createMilestonesService(
+      milestonesRepo,
+      projectsRepo,
+      activity,
+      createUatHooks(uatRepo, projectsRepo, tasksRepo, activity)
+    ),
+    submit: (...a) => atomic((s) => s.milestones.submit(...a)),
+    approve: (...a) => atomic((s) => s.milestones.approve(...a)),
+    requestChanges: (...a) => atomic((s) => s.milestones.requestChanges(...a)),
+  };
+  const uatService: UatService = {
+    ...wire(opts.db).uat,
+    create: (...a) => atomic((s) => s.uat.create(...a)),
+    update: (...a) => atomic((s) => s.uat.update(...a)),
+    setResult: (...a) => atomic((s) => s.uat.setResult(...a)),
+  };
   await app.register(notificationRoutes, {
-    service: createNotificationsService(activitiesRepo, createHomeRepository(opts.db), (caller) =>
-      intakesService.pending(caller)
+    service: createNotificationsService(
+      activitiesRepo,
+      createHomeRepository(opts.db),
+      (caller) => intakesService.pending(caller),
+      (caller) => uatService.upcoming(caller)
     ),
   });
   await app.register(activityRoutes, {
     service: createActivitiesService(activitiesRepo, projectsRepo),
   });
-  const milestonesRepo = createMilestonesRepository(opts.db);
   await app.register(projectRoutes, {
     service: createProjectsService(projectsRepo, activity, provisioner),
   });
-  await app.register(milestoneRoutes, {
-    service: createMilestonesService(milestonesRepo, projectsRepo, activity),
-  });
+  await app.register(milestoneRoutes, { service: milestonesService });
+  await app.register(uatRoutes, { service: uatService });
   await app.register(noteRoutes, {
     service: createNotesService(
       createNotesRepository(opts.db),
@@ -263,12 +304,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ),
   });
   await app.register(taskRoutes, {
-    service: createTasksService(
-      createTasksRepository(opts.db),
-      milestonesRepo,
-      projectsRepo,
-      activity
-    ),
+    service: createTasksService(tasksRepo, milestonesRepo, projectsRepo, activity),
   });
 
   await app.register(projectAttachmentRoutes, {

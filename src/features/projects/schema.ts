@@ -3,12 +3,30 @@ import {
   MILESTONE_STATUSES,
   PROJECT_HEALTHS,
   PROJECT_STATUSES,
+  TASK_SOURCES,
   TASK_STATUSES,
 } from "../../db/schema/index.js";
 import { PROJECT_TEMPLATE_IDS } from "./templates.js";
 
 const date = z.iso.date();
 const timestamp = z.string();
+
+const isHttpUrl = (v: string) => {
+  try {
+    return ["http:", "https:"].includes(new URL(v).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/** An `http(s)` URL, or empty/null for "none" (stored as null). */
+export const optionalHttpUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => v === "" || isHttpUrl(v), { message: "URL harus diawali http:// atau https://" })
+  .nullable()
+  .transform((v) => v || null);
 
 export const memberSchema = z.object({
   user_id: z.string(),
@@ -43,6 +61,8 @@ export const taskSchema = z.object({
   due_date: date.nullable(),
   position: z.number(),
   is_internal: z.boolean(),
+  /** `uat`: a finding from a UAT session ("Temuan UAT"). */
+  source: z.enum(TASK_SOURCES).nullable(),
 });
 
 export const milestoneSchema = z.object({
@@ -81,6 +101,9 @@ export const projectListItemSchema = z.object({
 export const projectSchema = projectListItemSchema.extend({
   description: z.string(),
   completed_at: timestamp.nullable(),
+  /** "Lingkungan uji": where the client tries the work. */
+  staging_url: z.string().nullable(),
+  staging_version: z.string().nullable(),
   /** The Discovery this project came from; null for clients (staff only). */
   intake_id: z.string().nullable(),
   milestones: z.array(milestoneSchema),
@@ -111,6 +134,13 @@ export const listQuerySchema = z.object({
 export const idParamsSchema = z.object({ id: z.uuid() });
 
 export const projectFields = z.object({
+  staging_url: optionalHttpUrl,
+  staging_version: z
+    .string()
+    .trim()
+    .max(50)
+    .nullable()
+    .transform((v) => v || null),
   code: z.string().trim().min(1).max(20),
   name: z.string().trim().min(1).max(150),
   description: z.string().max(2000),

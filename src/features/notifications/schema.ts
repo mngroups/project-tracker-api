@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ACTIVITY_TYPES } from "../../db/schema/index.js";
 import { pendingIntakeSchema } from "../intakes/schema.js";
+import { uatUpcomingSchema } from "../uat/schema.js";
 
 export const notificationItemSchema = z.object({
   id: z.string(),
@@ -29,6 +30,8 @@ export const notificationsSchema = z.object({
   awaiting: z.array(notificationActionSchema),
   /** Submitted "calon project" waiting for a decision; only for callers with `project.intake:manage`. */
   intakes_pending: z.array(pendingIntakeSchema),
+  /** Computed on read: UAT sessions starting within 24 hours (`soon`: within the hour). */
+  uat_upcoming: z.array(uatUpcomingSchema),
   items: z.array(notificationItemSchema),
   unseen_count: z.number(),
 });

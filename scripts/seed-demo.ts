@@ -15,6 +15,8 @@ import {
   projectNotes,
   projects,
   tasks,
+  uatScenarios,
+  uatSessions,
   weeklyUpdates,
 } from "../src/db/schema/index.js";
 import type { ActivityType } from "../src/features/activities/recorder.js";
@@ -107,7 +109,8 @@ const PROJECTS: ProjectSeed[] = [
       {
         key: "dev",
         title: "Pengembangan",
-        status: "in_progress",
+        // A UAT session is scheduled for it below, so it waits for the client's sign-off.
+        status: "awaiting_approval",
         dueOffset: 14,
         tasks: [
           { title: "Login SSO", done: true, assignee: ANDI.name },
@@ -195,6 +198,11 @@ export async function seedDemo(
         startDate: addDays(today, seed.startOffset),
         targetDate: addDays(today, seed.targetOffset),
         createdBy: RINA.id,
+        // "Lingkungan uji" of the demo project.
+        ...(seed.code === "DEMO-01" && {
+          stagingUrl: "https://staging.contoh.id",
+          stagingVersion: "v0.4.0",
+        }),
       };
       const [existing] = await tx
         .select({ id: projects.id, createdBy: projects.createdBy })
@@ -269,6 +277,40 @@ export async function seedDemo(
             milestoneTitle: m.title,
           });
         }
+      }
+
+      // DEMO-01: UAT of "Pengembangan" starts ~30 minutes after the seed runs.
+      const devId = msIds.get("dev");
+      if (seed.code === "DEMO-01" && devId) {
+        const [session] = await tx
+          .insert(uatSessions)
+          .values({
+            orgId,
+            projectId,
+            milestoneId: devId,
+            round: 1,
+            status: "scheduled",
+            startsAt: new Date(now.getTime() + 30 * 60_000),
+            durationMinutes: 60,
+            meetingUrl: "https://meet.google.com/abc-defg-hij",
+            buildVersion: "v0.4.0",
+            notes: "Mohon coba semua skenario sebelum rapat dimulai.",
+            createdBy: RINA.id,
+          })
+          .returning({ id: uatSessions.id });
+        const devTasks = (seed.milestones.find((m) => m.key === "dev")?.tasks ?? []).filter(
+          (t) => !t.internal
+        );
+        await tx.insert(uatScenarios).values(
+          devTasks.map((t, position) => ({
+            orgId,
+            sessionId: (session as { id: string }).id,
+            taskId: taskRefs.get(t.title)?.id ?? null,
+            title: t.title,
+            steps: "",
+            position,
+          }))
+        );
       }
 
       type Act = {
