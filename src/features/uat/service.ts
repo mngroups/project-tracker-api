@@ -90,9 +90,12 @@ export function createUatService(
     return { project, session };
   }
 
-  const mustBeOpen = (s: UatSessionRow) => {
-    if (!isOpen(s)) throw new AppError(409, MESSAGES.closed);
-  };
+  /** Locks the session (see `lockOpen`) and refuses a finished one: the guard of every write. */
+  async function lockOpen(caller: Caller, s: UatSessionRow): Promise<UatSessionRow> {
+    const locked = isOpen(s) ? await repo.lockOpen(caller.orgId, s.id) : null;
+    if (!locked) throw new AppError(409, MESSAGES.closed);
+    return locked;
+  }
 
   async function sessionView(caller: Caller, s: UatSessionRow): Promise<UatSession> {
     return toSession(s, await repo.scenariosOf(caller.orgId, s.id));
@@ -152,7 +155,10 @@ export function createUatService(
         scenarios.map((s, position) => ({ ...s, position }))
       );
       // The existing submit: status change, "milestone_submitted" and touching the project.
-      await milestones.submit(caller, projectId, milestoneId, {});
+      // Already submitted before UAT existed: keep that submission.
+      if (milestone.status !== "awaiting_approval") {
+        await milestones.submit(caller, projectId, milestoneId, {});
+      }
       await activity.record(caller, {
         projectId,
         milestoneId,
@@ -202,8 +208,8 @@ export function createUatService(
       sid: string,
       body: UpdateUatBody
     ): Promise<UatSession> {
-      const { session } = await mustFindSession(caller, projectId, sid);
-      mustBeOpen(session);
+      const found = await mustFindSession(caller, projectId, sid);
+      const session = await lockOpen(caller, found.session);
 
       if (body.scenarios) {
         const existing = await repo.scenariosOf(caller.orgId, sid);
@@ -263,8 +269,8 @@ export function createUatService(
       scid: string,
       body: ScenarioResultBody
     ): Promise<UatSession> {
-      const { session } = await mustFindSession(caller, projectId, sid);
-      mustBeOpen(session);
+      const found = await mustFindSession(caller, projectId, sid);
+      const session = await lockOpen(caller, found.session);
       const scenario = await repo.findScenario(caller.orgId, sid, scid);
       if (!scenario) throw new AppError(404, MESSAGES.notFound);
       const note = body.note?.trim() || null;

@@ -21,10 +21,12 @@ export function createUatHooks(
   tasks: TasksRepository,
   activity: ActivityRecorder
 ): UatDecisionHooks {
-  /** The next milestone by position, or the same one when it is the last. */
+  /** The next milestone by position that is not approved, or the same one when there is none. */
   async function followupMilestone(orgId: string, current: MilestoneRow): Promise<string> {
     const all = await projects.milestonesOf(orgId, current.projectId);
-    return all.find((m) => m.position > current.position)?.id ?? current.id;
+    return (
+      all.find((m) => m.position > current.position && m.status !== "approved")?.id ?? current.id
+    );
   }
 
   async function complete(
@@ -54,7 +56,10 @@ export function createUatHooks(
 
   return {
     async beforeDecision(caller, milestone, action) {
-      const session = await repo.openOf(caller.orgId, milestone.id);
+      const open = await repo.openOf(caller.orgId, milestone.id);
+      // Lock before counting, so a result written meanwhile is seen (or refused after we commit).
+      const session = open ? await repo.lockOpen(caller.orgId, open.id) : null;
+      if (open && !session) throw new AppError(409, "Sesi UAT sudah selesai");
       if (session && action === "approve" && (await repo.untestedCount(caller.orgId, session.id))) {
         throw new AppError(409, UAT_MESSAGES.untested);
       }

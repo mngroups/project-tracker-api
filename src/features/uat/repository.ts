@@ -57,6 +57,19 @@ export function createUatRepository(db: Db) {
       return row ?? null;
     },
 
+    /**
+     * Locks the session row for the rest of the transaction, and only while it is still open:
+     * `null` when it was decided or cancelled meanwhile. Call before reading or writing its scenarios.
+     */
+    async lockOpen(orgId: string, id: string): Promise<UatSessionRow | null> {
+      const [row] = await db
+        .update(uatSessions)
+        .set({ updatedAt: new Date() })
+        .where(and(eq(uatSessions.orgId, orgId), eq(uatSessions.id, id), open))
+        .returning();
+      return row ?? null;
+    },
+
     /** Newest round first. */
     sessionsOf(orgId: string, milestoneId: string): Promise<UatSessionRow[]> {
       return db

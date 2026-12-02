@@ -2,7 +2,11 @@ import { buildIcs, escapeText, foldLine, utcStamp } from "../ics.js";
 
 describe("ics builder", () => {
   it("escapes commas, semicolons, backslashes and newlines", () => {
-    expect(escapeText("a,b;c\\d\ne\r\nf")).toBe("a\\,b;c\\\\d\\ne\\nf");
+    expect(escapeText("a,b;c\\d\ne\r\nf")).toBe("a\\,b\\;c\\\\d\\ne\\nf");
+  });
+
+  it("escapes a;b,c\\d plus a newline into RFC 5545 TEXT", () => {
+    expect(escapeText("a;b,c\\d\nx")).toBe("a\\;b\\,c\\\\d\\nx");
   });
 
   it("formats UTC stamps", () => {
@@ -38,7 +42,7 @@ describe("ics builder", () => {
     expect(ics).toContain("DTEND:20261203T083000Z\r\n");
     expect(ics).toContain("SUMMARY:UAT Dev\\, Sprint 2 – Portal\r\n");
     expect(ics).toContain("LOCATION:https://meet.example/abc\r\n");
-    expect(ics).toContain("DESCRIPTION:Uji: https://s.example\\nCatatan; penting\r\n");
+    expect(ics).toContain("DESCRIPTION:Uji: https://s.example\\nCatatan\\; penting\r\n");
     expect(ics).toContain("BEGIN:VALARM\r\nACTION:DISPLAY");
     expect(ics).toContain("TRIGGER:-PT60M\r\n");
   });

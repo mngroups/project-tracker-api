@@ -11,7 +11,8 @@ import {
 } from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
-import { activities } from "../../../db/schema/index.js";
+import { activities, uatScenarios } from "../../../db/schema/index.js";
+import { createUatRepository } from "../repository.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
@@ -165,14 +166,14 @@ describe("read", () => {
     expect(empty).toMatchObject({
       session: null,
       earlier_rounds: [],
-      effective_staging_url: "https://staging.contoh.id",
+      effective_staging_url: "https://staging.contoh.id/",
       effective_build_version: "v0.4.0",
     });
 
     await start(s);
     let view = (await call(client, "GET", `${s.base(0)}/uat`)).json().data;
     expect(view.session.staging_url).toBeNull();
-    expect(view.effective_staging_url).toBe("https://staging.contoh.id");
+    expect(view.effective_staging_url).toBe("https://staging.contoh.id/");
 
     const sid = view.session.id;
     await call(pm, "PATCH", `/v1/projects/${s.project}/uat/${sid}`, {
@@ -180,7 +181,7 @@ describe("read", () => {
       build_version: "pr-12",
     });
     view = (await call(client, "GET", `${s.base(0)}/uat`)).json().data;
-    expect(view.effective_staging_url).toBe("https://preview-1.contoh.id");
+    expect(view.effective_staging_url).toBe("https://preview-1.contoh.id/");
     expect(view.effective_build_version).toBe("pr-12");
   });
 
@@ -461,8 +462,8 @@ describe("calendar.ics", () => {
     expect(body).toContain("DTEND:20261203T083000Z\r\n");
     expect(body).toContain("SUMMARY:UAT Dev – Proyek ICS\r\n");
     expect(body).toContain("LOCATION:https://meet.google.com/abc-def\r\n");
-    expect(body).toContain("Lingkungan uji: https://staging.contoh.id\\n");
-    expect(body).toContain("Catatan: Bawa data; siapkan\\, akun");
+    expect(body).toContain("Lingkungan uji: https://staging.contoh.id/\\n");
+    expect(body).toContain("Catatan: Bawa data\\; siapkan\\, akun");
     expect(body).toContain("TRIGGER:-PT60M");
   });
 
@@ -532,7 +533,7 @@ describe("reminders and home", () => {
     expect(home.awaiting[0].uat).toEqual({
       starts_at: new Date(at).toISOString(),
       meeting_url: "https://m.test/h",
-      staging_url: "https://staging.contoh.id",
+      staging_url: "https://staging.contoh.id/",
       round: 1,
     });
     // A plain submission has no UAT.
@@ -552,7 +553,7 @@ describe("project staging fields", () => {
       staging_version: "v1.0",
     });
     expect(ok.json().data).toMatchObject({
-      staging_url: "https://staging.contoh.id",
+      staging_url: "https://staging.contoh.id/",
       staging_version: "v1.0",
     });
     expect((await call(pm, "PATCH", url, { staging_url: "javascript:alert(1)" })).statusCode).toBe(
@@ -561,5 +562,115 @@ describe("project staging fields", () => {
     expect((await call(pm, "PATCH", url, { staging_url: "bukan url" })).statusCode).toBe(422);
     const cleared = await call(pm, "PATCH", url, { staging_url: "", staging_version: "" });
     expect(cleared.json().data).toMatchObject({ staging_url: null, staging_version: null });
+  });
+
+  it("normalises URLs and rejects spaces, control characters and credentials", async () => {
+    const s = await setup();
+    const url = `/v1/projects/${s.project}`;
+    const ok = await call(pm, "PATCH", url, { staging_url: "HTTPS://Staging.Contoh.id/app?x=1" });
+    expect(ok.json().data.staging_url).toBe("https://staging.contoh.id/app?x=1");
+    for (const bad of [
+      "https://user:pass@staging.contoh.id",
+      "https://user@staging.contoh.id",
+      "https://staging.contoh.id/a b",
+      "https://staging.contoh.id/\u0007",
+      "https://staging.contoh.id/a\nb",
+    ]) {
+      expect((await call(pm, "PATCH", url, { staging_url: bad })).statusCode, bad).toBe(422);
+    }
+    const sessionBad = await start(s, { meeting_url: "https://u:p@meet.test/x" });
+    expect(sessionBad.statusCode).toBe(422);
+    const sessionOk = await start(s, { meeting_url: "https://MEET.test/x" });
+    expect(sessionOk.json().data.meeting_url).toBe("https://meet.test/x");
+  });
+});
+
+describe("races and edge cases", () => {
+  it("locks writes to an open session: a closed one refuses results and edits", async () => {
+    const s = await setup();
+    const session = (await start(s)).json().data;
+    const repo = createUatRepository(db);
+    expect(
+      await repo.lockOpen(session.orgId ?? "00000000-0000-4000-8000-00000000000a", session.id)
+    ).not.toBeNull();
+    const url = `/v1/projects/${s.project}/uat/${session.id}`;
+    for (const sc of session.scenarios) {
+      await call(client, "POST", `${url}/scenarios/${sc.id}/result`, { result: "passed" });
+    }
+    await call(client, "POST", `${s.base(0)}/approve`, {});
+    expect(await repo.lockOpen("00000000-0000-4000-8000-00000000000a", session.id)).toBeNull();
+    const late = await call(client, "POST", `${url}/scenarios/${session.scenarios[0].id}/result`, {
+      result: "failed",
+      note: "terlambat",
+    });
+    expect(late.statusCode).toBe(409);
+    expect((await call(pm, "PATCH", url, { scenarios: [{ title: "Baru" }] })).statusCode).toBe(409);
+    const rows = await db.select().from(uatScenarios);
+    expect(rows.every((r) => r.result === "passed")).toBe(true);
+  });
+
+  it("a result and an approve racing never approve with an untested scenario", async () => {
+    const s = await setup();
+    const session = (await start(s)).json().data;
+    const url = `/v1/projects/${s.project}/uat/${session.id}`;
+    await call(client, "POST", `${url}/scenarios/${session.scenarios[0].id}/result`, {
+      result: "passed",
+    });
+    const [result, approve] = await Promise.all([
+      call(client, "POST", `${url}/scenarios/${session.scenarios[1].id}/result`, {
+        result: "passed",
+      }),
+      call(client, "POST", `${s.base(0)}/approve`, {}),
+    ]);
+    const rows = await db.select().from(uatScenarios);
+    if (approve.statusCode === 200) {
+      expect(rows.every((r) => r.result !== "untested")).toBe(true);
+    } else {
+      expect(approve.statusCode).toBe(409);
+      expect(result.statusCode).toBe(200);
+    }
+    const [r2, r3] = await Promise.all([
+      call(client, "POST", `${s.base(0)}/approve`, {}),
+      call(client, "POST", `${url}/scenarios/${session.scenarios[0].id}/result`, {
+        result: "failed",
+        note: "x",
+      }),
+    ]);
+    // Once approved, a later result is refused; a result that won the race leaves approve valid.
+    expect([200, 409, 422]).toContain(r2.statusCode);
+    expect([200, 409]).toContain(r3.statusCode);
+  });
+
+  it("files follow-ups past an approved milestone, else in the same one", async () => {
+    const s = await setup();
+    const third = (
+      await call(pm, "POST", `/v1/projects/${s.project}/milestones`, { title: "Penutup" })
+    ).json().data.id;
+    // Approve the middle milestone, so the follow-up must skip it.
+    await call(pm, "POST", `${s.base(1)}/submit`, {});
+    await call(client, "POST", `${s.base(1)}/approve`, {});
+    const session = (await start(s, { scenarios: [{ title: "Alur" }] })).json().data;
+    await call(
+      client,
+      "POST",
+      `/v1/projects/${s.project}/uat/${session.id}/scenarios/${session.scenarios[0].id}/result`,
+      { result: "failed", note: "gagal" }
+    );
+    await call(client, "POST", `${s.base(0)}/request-changes`, { note: "ulang" });
+    const detail = (await call(pm, "GET", `/v1/projects/${s.project}`)).json().data;
+    expect(detail.milestones[1].tasks).toEqual([]);
+    expect(detail.milestones.find((m: { id: string }) => m.id === third).tasks).toHaveLength(1);
+  });
+
+  it("keeps a submission made before UAT existed", async () => {
+    const s = await setup();
+    await call(pm, "POST", `${s.base(0)}/submit`, {});
+    const res = await start(s);
+    expect(res.statusCode).toBe(201);
+    const types = (await db.select().from(activities)).map((a) => a.type);
+    expect(types.filter((t) => t === "milestone_submitted")).toHaveLength(1);
+    expect(types).toContain("uat_scheduled");
+    const detail = (await call(pm, "GET", `/v1/projects/${s.project}`)).json().data;
+    expect(detail.milestones[0].status).toBe("awaiting_approval");
   });
 });

@@ -11,9 +11,15 @@ import { PROJECT_TEMPLATE_IDS } from "./templates.js";
 const date = z.iso.date();
 const timestamp = z.string();
 
+const hasBlankOrControl = (v: string) =>
+  [...v].some((ch) => ch.charCodeAt(0) <= 0x20 || ch.charCodeAt(0) === 0x7f);
+
+/** `http(s)`, no whitespace/control characters and no `user:pass@`. */
 const isHttpUrl = (v: string) => {
+  if (hasBlankOrControl(v)) return false;
   try {
-    return ["http:", "https:"].includes(new URL(v).protocol);
+    const u = new URL(v);
+    return ["http:", "https:"].includes(u.protocol) && !u.username && !u.password;
   } catch {
     return false;
   }
@@ -24,9 +30,11 @@ export const optionalHttpUrl = z
   .string()
   .trim()
   .max(500)
-  .refine((v) => v === "" || isHttpUrl(v), { message: "URL harus diawali http:// atau https://" })
+  .refine((v) => v === "" || isHttpUrl(v), {
+    message: "URL harus diawali http:// atau https://, tanpa spasi dan tanpa nama pengguna",
+  })
   .nullable()
-  .transform((v) => v || null);
+  .transform((v) => (v ? new URL(v).href : null));
 
 export const memberSchema = z.object({
   user_id: z.string(),
