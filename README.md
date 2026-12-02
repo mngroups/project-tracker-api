@@ -118,7 +118,7 @@ Permissions come from the token's `permissions` claim, which the central service
   - Set `MIGRATION_DATABASE_URL` to a direct connection when `DATABASE_URL` points at a transaction pooler.
 - **Client intake (public links):**
   - Run the API with `TRUST_PROXY=true` behind the FE/proxy, and have the FE forward the visitor's `X-Forwarded-For`; otherwise every visitor shares one rate-limit bucket (and a client reaching the API directly could spoof the header, so keep the API private to the FE/proxy).
-  - Add a storage lifecycle rule for uncommitted `intake/` objects: a presigned upload that is never committed stays in the bucket. The API has no job to clean them up, and an age rule on the prefix also expires committed files, so pick an age that matches how long intake files must stay available (approval copies keep the same key).
+  - Uncommitted intake uploads: a presigned upload that is never committed stays in the bucket, and the API has no cleanup job yet. **Do not add an age-based lifecycle rule on `intake/`**: approved intakes share their storage key with the project attachment, so expiring the prefix would delete project files. Clean up orphans by comparing the prefix with `intake_attachments.s3_key` (a follow-up job).
   - Public links have no per-org submission cap yet: the honeypot and the per-IP rate limit are the only protection.
   - The raw token is never logged: the request log shows `/v1/intake/:token`.
 - **Docker:**
