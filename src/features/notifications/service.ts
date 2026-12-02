@@ -1,6 +1,7 @@
 import type { Caller } from "../../auth-context.js";
 import type { ActivitiesRepository } from "../activities/repository.js";
 import type { HomeRepository } from "../home/repository.js";
+import type { PendingIntake } from "../intakes/schema.js";
 import type { Notifications } from "./schema.js";
 
 /** Business logic: no Fastify, no SQL. */
@@ -8,12 +9,22 @@ const approvalHref = (projectId: string, milestoneId: string) =>
   `/projects/${projectId}?tab=milestone&modal=approval&target=${milestoneId}`;
 
 /** Business logic: no Fastify, no SQL. `canApprove` adds the caller's pending decisions. */
-export function createNotificationsService(repo: ActivitiesRepository, home: HomeRepository) {
+export function createNotificationsService(
+  repo: ActivitiesRepository,
+  home: HomeRepository,
+  pendingIntakes: (caller: Caller) => Promise<PendingIntake[]>
+) {
   return {
-    async list(caller: Caller, limit: number, canApprove: boolean): Promise<Notifications> {
-      const [{ rows, total }, awaiting] = await Promise.all([
+    async list(
+      caller: Caller,
+      limit: number,
+      canApprove: boolean,
+      canManageIntakes = false
+    ): Promise<Notifications> {
+      const [{ rows, total }, awaiting, intakes] = await Promise.all([
         repo.unseenItems(caller, caller.canSeeInternal, limit),
         canApprove ? home.awaiting(caller) : Promise.resolve([]),
+        canManageIntakes ? pendingIntakes(caller) : Promise.resolve([]),
       ]);
       return {
         awaiting: awaiting.map((a) => ({
@@ -24,6 +35,7 @@ export function createNotificationsService(repo: ActivitiesRepository, home: Hom
           due_date: a.milestone.dueDate,
           href: approvalHref(a.milestone.projectId, a.milestone.id),
         })),
+        intakes_pending: intakes,
         items: rows.map((r) => ({
           id: r.id,
           type: r.type,

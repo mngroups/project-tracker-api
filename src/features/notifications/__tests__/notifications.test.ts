@@ -166,7 +166,7 @@ describe("GET /v1/notifications", () => {
     await setSeen(p, minutesAgo(60));
     await add(p, { actorId: "c-1" });
     const data = (await get(client)).json().data;
-    expect(data).toEqual({ awaiting: [], items: [], unseen_count: 0 });
+    expect(data).toEqual({ awaiting: [], intakes_pending: [], items: [], unseen_count: 0 });
   });
 
   it("first visit (no view row) counts nothing; seen rows are excluded", async () => {
@@ -181,7 +181,12 @@ describe("GET /v1/notifications", () => {
     const p = await makeProject("P-1");
     await setSeen(p, minutesAgo(60));
     await add(p);
-    expect((await get(otherOrg)).json().data).toEqual({ awaiting: [], items: [], unseen_count: 0 });
+    expect((await get(otherOrg)).json().data).toEqual({
+      awaiting: [],
+      intakes_pending: [],
+      items: [],
+      unseen_count: 0,
+    });
   });
 
   it("limit caps items but unseen_count stays the full total", async () => {

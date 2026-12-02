@@ -42,6 +42,12 @@ A PM gives a client access with `POST /v1/projects/:id/members` (`{ email, name 
 
 **Deploy note:** existing clients see no projects until they are added as members (run the migration, then add them).
 
+## Calon project (client intake)
+
+A prospective client describes what they need before a project exists. Staff (`project.intake:manage`) create links under `/v1/intake-links`: one public link per org (rotating it revokes the old one) and any number of invite links (one prefilled draft each). The raw token is returned once at creation; only its SHA-256 hash is stored. The login-free routes `/v1/intake/:token...` (hidden from the spec, 10 requests per minute per client IP, so run with `TRUST_PROXY=true` and have the FE forward the visitor's `X-Forwarded-For`) take the org only from the token. Public links take one submission per request and no file uploads; invite links support a draft, up to 5 files and one submission.
+
+Staff review under `/v1/intakes`, reject with a reason, or approve with `project.intake:approve`: that creates the project (template, description digest, the intake's files) in one transaction and, after it commits, creates the client's login through the auth provisioning client and adds them as a member. If the account step fails the project stays and the response says `client_access: "failed"`. `GET /v1/notifications` lists `intakes_pending` for staff. `pnpm db:seed` prints demo tokens once.
+
 ## New app from this template
 
 1. Copy the repo and rename `name` in `package.json`.

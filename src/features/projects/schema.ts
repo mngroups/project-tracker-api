@@ -108,7 +108,7 @@ export const listQuerySchema = z.object({
 
 export const idParamsSchema = z.object({ id: z.uuid() });
 
-const projectFields = z.object({
+export const projectFields = z.object({
   code: z.string().trim().min(1).max(20),
   name: z.string().trim().min(1).max(150),
   description: z.string().max(2000),

@@ -1,0 +1,423 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import type { Db } from "../../db/client.js";
+import {
+  activities,
+  attachments,
+  type IntakeAttachmentRow,
+  type IntakeLinkRow,
+  type IntakeRow,
+  intakeAttachments,
+  intakeLinks,
+  intakes,
+  type ProjectRow,
+  type projects,
+} from "../../db/schema/index.js";
+import { insertProjectTree } from "../projects/repository.js";
+import type { TemplateMilestone } from "../projects/templates.js";
+
+/** 32 random bytes, base64url. Only the hash is stored. */
+export function newToken(): { token: string; hash: string } {
+  const token = randomBytes(32).toString("base64url");
+  return { token, hash: hashToken(token) };
+}
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+type IntakeValues = Partial<typeof intakes.$inferInsert>;
+
+export type IntakeListRow = IntakeRow & {
+  linkKind: IntakeLinkRow["kind"];
+  linkLabel: string;
+  filesCount: number;
+};
+
+export type AddFileResult =
+  | { ok: true; file: IntakeAttachmentRow }
+  | { ok: false; reason: "not_draft" | "too_many" };
+
+export type ApproveInput = {
+  orgId: string;
+  intakeId: string;
+  caller: { userId: string; userName: string; roleLabel: string };
+  project: typeof projects.$inferInsert;
+  plan: readonly TemplateMilestone[];
+};
+
+/** Queries only. Every query filters by `org_id` (public lookups start from the token's hash). */
+export function createIntakesRepository(db: Db) {
+  const filesCount = sql<number>`(select count(*) from ${intakeAttachments} where ${intakeAttachments.intakeId} = ${intakes.id})`;
+
+  return {
+    // ---- links ------------------------------------------------------------------------------
+
+    /** The ONLY way into the public flow: the org comes from the link, never from the caller. */
+    async findLinkByHash(hash: string): Promise<IntakeLinkRow | null> {
+      const [row] = await db
+        .select()
+        .from(intakeLinks)
+        .where(eq(intakeLinks.tokenHash, hash))
+        .limit(1);
+      return row ?? null;
+    },
+
+    async findIntakeOfLink(orgId: string, linkId: string): Promise<IntakeRow | null> {
+      const [row] = await db
+        .select()
+        .from(intakes)
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.linkId, linkId)))
+        .orderBy(desc(intakes.createdAt))
+        .limit(1);
+      return row ?? null;
+    },
+
+    async createInvite(
+      orgId: string,
+      createdBy: string,
+      label: string,
+      prefill: IntakeValues
+    ): Promise<{ link: IntakeLinkRow; intake: IntakeRow; token: string }> {
+      const { token, hash } = newToken();
+      return db.transaction(async (tx) => {
+        const [link] = await tx
+          .insert(intakeLinks)
+          .values({ orgId, kind: "invite", tokenHash: hash, label, createdBy })
+          .returning();
+        const [intake] = await tx
+          .insert(intakes)
+          .values({ ...prefill, orgId, linkId: (link as IntakeLinkRow).id, status: "draft" })
+          .returning();
+        return { link: link as IntakeLinkRow, intake: intake as IntakeRow, token };
+      });
+    },
+
+    /** Revokes the live public link (if any) and creates a new one, atomically. */
+    async rotatePublic(
+      orgId: string,
+      createdBy: string
+    ): Promise<{ link: IntakeLinkRow; token: string }> {
+      const { token, hash } = newToken();
+      return db.transaction(async (tx) => {
+        await tx
+          .update(intakeLinks)
+          .set({ revokedAt: new Date() })
+          .where(
+            and(
+              eq(intakeLinks.orgId, orgId),
+              eq(intakeLinks.kind, "public"),
+              isNull(intakeLinks.revokedAt)
+            )
+          );
+        const [link] = await tx
+          .insert(intakeLinks)
+          .values({ orgId, kind: "public", tokenHash: hash, createdBy })
+          .returning();
+        return { link: link as IntakeLinkRow, token };
+      });
+    },
+
+    async revokeLink(orgId: string, id: string): Promise<boolean> {
+      const [row] = await db
+        .select({ id: intakeLinks.id })
+        .from(intakeLinks)
+        .where(and(eq(intakeLinks.orgId, orgId), eq(intakeLinks.id, id)))
+        .limit(1);
+      if (!row) return false;
+      await db
+        .update(intakeLinks)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(eq(intakeLinks.orgId, orgId), eq(intakeLinks.id, id), isNull(intakeLinks.revokedAt))
+        );
+      return true;
+    },
+
+    async listLinks(orgId: string): Promise<{ link: IntakeLinkRow; intake: IntakeRow | null }[]> {
+      const rows = await db
+        .select({ link: intakeLinks, intake: intakes })
+        .from(intakeLinks)
+        .leftJoin(intakes, and(eq(intakes.linkId, intakeLinks.id), eq(intakes.orgId, orgId)))
+        .where(and(eq(intakeLinks.orgId, orgId), eq(intakeLinks.kind, "invite")))
+        .orderBy(desc(intakeLinks.createdAt), desc(intakeLinks.id))
+        .limit(200);
+      return rows;
+    },
+
+    async activePublicLink(orgId: string): Promise<IntakeLinkRow | null> {
+      const [row] = await db
+        .select()
+        .from(intakeLinks)
+        .where(
+          and(
+            eq(intakeLinks.orgId, orgId),
+            eq(intakeLinks.kind, "public"),
+            isNull(intakeLinks.revokedAt)
+          )
+        )
+        .limit(1);
+      return row ?? null;
+    },
+
+    // ---- public intake writes ---------------------------------------------------------------
+
+    /** Draft save: only while still a draft. `null` when it was already submitted. */
+    async saveDraft(orgId: string, id: string, values: IntakeValues): Promise<IntakeRow | null> {
+      const [row] = await db
+        .update(intakes)
+        .set({ ...values, updatedAt: new Date() })
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id), eq(intakes.status, "draft")))
+        .returning();
+      return row ?? null;
+    },
+
+    /** draft -> submitted, once. `null` when it was not a draft. */
+    async submitDraft(orgId: string, id: string, values: IntakeValues): Promise<IntakeRow | null> {
+      const [row] = await db
+        .update(intakes)
+        .set({ ...values, status: "submitted", submittedAt: new Date() })
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id), eq(intakes.status, "draft")))
+        .returning();
+      return row ?? null;
+    },
+
+    async insertSubmitted(orgId: string, linkId: string, values: IntakeValues): Promise<IntakeRow> {
+      const [row] = await db
+        .insert(intakes)
+        .values({ ...values, orgId, linkId, status: "submitted", submittedAt: new Date() })
+        .returning();
+      return row as IntakeRow;
+    },
+
+    // ---- files ------------------------------------------------------------------------------
+
+    async filesOf(orgId: string, intakeId: string): Promise<IntakeAttachmentRow[]> {
+      return db
+        .select()
+        .from(intakeAttachments)
+        .where(and(eq(intakeAttachments.orgId, orgId), eq(intakeAttachments.intakeId, intakeId)))
+        .orderBy(intakeAttachments.createdAt, intakeAttachments.id);
+    },
+
+    async countFiles(orgId: string, intakeId: string): Promise<number> {
+      const [row] = await db
+        .select({ n: count() })
+        .from(intakeAttachments)
+        .where(and(eq(intakeAttachments.orgId, orgId), eq(intakeAttachments.intakeId, intakeId)));
+      return (row as { n: number }).n;
+    },
+
+    /** Locks the intake row so the draft check and the file cap hold under concurrent commits. */
+    async addFile(
+      orgId: string,
+      intakeId: string,
+      max: number,
+      values: Omit<typeof intakeAttachments.$inferInsert, "orgId" | "intakeId">
+    ): Promise<AddFileResult> {
+      return db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ status: intakes.status })
+          .from(intakes)
+          .where(and(eq(intakes.orgId, orgId), eq(intakes.id, intakeId)))
+          .for("update");
+        if (locked?.status !== "draft") return { ok: false, reason: "not_draft" } as const;
+        const [n] = await tx
+          .select({ n: count() })
+          .from(intakeAttachments)
+          .where(eq(intakeAttachments.intakeId, intakeId));
+        if ((n as { n: number }).n >= max) return { ok: false, reason: "too_many" } as const;
+        const [file] = await tx
+          .insert(intakeAttachments)
+          .values({ ...values, orgId, intakeId })
+          .returning();
+        return { ok: true, file: file as IntakeAttachmentRow } as const;
+      });
+    },
+
+    async findFile(
+      orgId: string,
+      intakeId: string,
+      fileId: string
+    ): Promise<IntakeAttachmentRow | null> {
+      const [row] = await db
+        .select()
+        .from(intakeAttachments)
+        .where(
+          and(
+            eq(intakeAttachments.orgId, orgId),
+            eq(intakeAttachments.intakeId, intakeId),
+            eq(intakeAttachments.id, fileId)
+          )
+        )
+        .limit(1);
+      return row ?? null;
+    },
+
+    // ---- manage reads -----------------------------------------------------------------------
+
+    async find(orgId: string, id: string): Promise<IntakeListRow | null> {
+      const [row] = await db
+        .select({
+          intake: intakes,
+          linkKind: intakeLinks.kind,
+          linkLabel: intakeLinks.label,
+          n: filesCount,
+        })
+        .from(intakes)
+        .innerJoin(intakeLinks, eq(intakeLinks.id, intakes.linkId))
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id)))
+        .limit(1);
+      return row
+        ? {
+            ...row.intake,
+            linkKind: row.linkKind,
+            linkLabel: row.linkLabel,
+            filesCount: Number(row.n),
+          }
+        : null;
+    },
+
+    /**
+     * Newest first. A draft whose link was revoked is a dead invite, so it is not listed or
+     * counted; submitted/approved/rejected rows stay whatever happens to their link.
+     */
+    async list(
+      orgId: string,
+      status?: IntakeRow["status"]
+    ): Promise<{ rows: IntakeListRow[]; counts: Record<IntakeRow["status"], number> }> {
+      const live = sql`(${intakes.status} <> 'draft' or ${intakeLinks.revokedAt} is null)`;
+      const base = and(eq(intakes.orgId, orgId), live);
+      const [rows, grouped] = await Promise.all([
+        db
+          .select({
+            intake: intakes,
+            linkKind: intakeLinks.kind,
+            linkLabel: intakeLinks.label,
+            n: filesCount,
+          })
+          .from(intakes)
+          .innerJoin(intakeLinks, eq(intakeLinks.id, intakes.linkId))
+          .where(and(base, status ? eq(intakes.status, status) : undefined))
+          .orderBy(
+            desc(sql`coalesce(${intakes.submittedAt}, ${intakes.createdAt})`),
+            desc(intakes.id)
+          )
+          .limit(500),
+        db
+          .select({ status: intakes.status, n: count() })
+          .from(intakes)
+          .innerJoin(intakeLinks, eq(intakeLinks.id, intakes.linkId))
+          .where(base)
+          .groupBy(intakes.status),
+      ]);
+      const counts = { draft: 0, submitted: 0, approved: 0, rejected: 0 };
+      for (const g of grouped) counts[g.status] = g.n;
+      return {
+        rows: rows.map((r) => ({
+          ...r.intake,
+          linkKind: r.linkKind,
+          linkLabel: r.linkLabel,
+          filesCount: Number(r.n),
+        })),
+        counts,
+      };
+    },
+
+    async pending(orgId: string, limit: number): Promise<IntakeRow[]> {
+      return db
+        .select()
+        .from(intakes)
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.status, "submitted")))
+        .orderBy(desc(intakes.submittedAt), desc(intakes.id))
+        .limit(limit);
+    },
+
+    // ---- decisions --------------------------------------------------------------------------
+
+    /** submitted -> rejected. `null` when it was not submitted. */
+    async reject(
+      orgId: string,
+      id: string,
+      by: { userId: string; userName: string },
+      reason: string
+    ): Promise<IntakeRow | null> {
+      const [row] = await db
+        .update(intakes)
+        .set({
+          status: "rejected",
+          rejectReason: reason,
+          decidedBy: by.userId,
+          decidedByName: by.userName,
+          decidedAt: new Date(),
+        })
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id), eq(intakes.status, "submitted")))
+        .returning();
+      return row ?? null;
+    },
+
+    /**
+     * One transaction: claim the intake (submitted -> approved), create the project with its
+     * template, copy the intake's files onto it, link the intake and record the activity. A
+     * duplicate project code throws a unique violation and rolls everything back, the intake
+     * included. `null` when the intake was not (or no longer) submitted.
+     */
+    async approve(input: ApproveInput): Promise<{ project: ProjectRow; intake: IntakeRow } | null> {
+      const { orgId, intakeId, caller } = input;
+      return db.transaction(async (tx) => {
+        const [claimed] = await tx
+          .update(intakes)
+          .set({
+            status: "approved",
+            decidedBy: caller.userId,
+            decidedByName: caller.userName,
+            decidedAt: new Date(),
+          })
+          .where(
+            and(eq(intakes.orgId, orgId), eq(intakes.id, intakeId), eq(intakes.status, "submitted"))
+          )
+          .returning();
+        if (!claimed) return null;
+
+        const project = await insertProjectTree(tx, input.project, input.plan);
+
+        const files = await tx
+          .select()
+          .from(intakeAttachments)
+          .where(and(eq(intakeAttachments.orgId, orgId), eq(intakeAttachments.intakeId, intakeId)));
+        if (files.length > 0) {
+          await tx.insert(attachments).values(
+            files.map((f) => ({
+              orgId,
+              projectId: project.id,
+              fileName: f.fileName,
+              contentType: f.contentType,
+              size: f.size,
+              s3Key: f.s3Key,
+              uploadedBy: `intake:${intakeId}`,
+              uploadedByName: claimed.contactName || claimed.companyName,
+              isInternal: false,
+            }))
+          );
+        }
+
+        const [intake] = await tx
+          .update(intakes)
+          .set({ projectId: project.id })
+          .where(eq(intakes.id, intakeId))
+          .returning();
+        await tx.insert(activities).values({
+          orgId,
+          projectId: project.id,
+          type: "project_created_from_intake",
+          actorId: caller.userId,
+          actorName: caller.userName,
+          actorRole: caller.roleLabel,
+          // Staff context: a client who is later added does not need to see where it came from.
+          isInternal: true,
+          payload: { intake_id: intakeId, company_name: claimed.companyName },
+        });
+        return { project, intake: intake as IntakeRow };
+      });
+    },
+  };
+}
+
+export type IntakesRepository = ReturnType<typeof createIntakesRepository>;

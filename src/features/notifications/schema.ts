@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ACTIVITY_TYPES } from "../../db/schema/index.js";
+import { pendingIntakeSchema } from "../intakes/schema.js";
 
 export const notificationItemSchema = z.object({
   id: z.string(),
@@ -26,6 +27,8 @@ export const notificationActionSchema = z.object({
 
 export const notificationsSchema = z.object({
   awaiting: z.array(notificationActionSchema),
+  /** Submitted "calon project" waiting for a decision; only for callers with `project.intake:manage`. */
+  intakes_pending: z.array(pendingIntakeSchema),
   items: z.array(notificationItemSchema),
   unseen_count: z.number(),
 });

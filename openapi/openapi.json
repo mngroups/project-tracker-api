@@ -569,6 +569,1263 @@
         }
       }
     },
+    "/v1/intakes": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "submitted",
+                                  "approved",
+                                  "rejected"
+                                ]
+                              },
+                              "company_name": {
+                                "type": "string"
+                              },
+                              "contact_name": {
+                                "type": "string"
+                              },
+                              "contact_email": {
+                                "type": "string"
+                              },
+                              "project_title": {
+                                "type": "string"
+                              },
+                              "project_type": {
+                                "type": "string"
+                              },
+                              "link_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "public",
+                                  "invite"
+                                ]
+                              },
+                              "link_label": {
+                                "type": "string"
+                              },
+                              "files_count": {
+                                "type": "number"
+                              },
+                              "submitted_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "project_id": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "company_name",
+                              "contact_name",
+                              "contact_email",
+                              "project_title",
+                              "project_type",
+                              "link_kind",
+                              "link_label",
+                              "files_count",
+                              "submitted_at",
+                              "created_at",
+                              "project_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "draft": {
+                              "type": "number"
+                            },
+                            "submitted": {
+                              "type": "number"
+                            },
+                            "approved": {
+                              "type": "number"
+                            },
+                            "rejected": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "draft",
+                            "submitted",
+                            "approved",
+                            "rejected"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "counts"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intakes/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "submitted",
+                            "approved",
+                            "rejected"
+                          ]
+                        },
+                        "company_name": {
+                          "type": "string"
+                        },
+                        "contact_name": {
+                          "type": "string"
+                        },
+                        "contact_email": {
+                          "type": "string"
+                        },
+                        "project_title": {
+                          "type": "string"
+                        },
+                        "project_type": {
+                          "type": "string"
+                        },
+                        "link_kind": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "invite"
+                          ]
+                        },
+                        "link_label": {
+                          "type": "string"
+                        },
+                        "files_count": {
+                          "type": "number"
+                        },
+                        "submitted_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "contact_phone": {
+                          "type": "string"
+                        },
+                        "contact_title": {
+                          "type": "string"
+                        },
+                        "goals": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "target_users": {
+                          "type": "string"
+                        },
+                        "target_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "budget_range": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "lt_50jt",
+                            "50_150jt",
+                            "150_500jt",
+                            "gt_500jt",
+                            "belum_tahu"
+                          ]
+                        },
+                        "references": {
+                          "type": "string"
+                        },
+                        "reject_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "decided_by_name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "decided_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "link_id": {
+                          "type": "string"
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "file_name": {
+                                "type": "string"
+                              },
+                              "content_type": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "number"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "file_name",
+                              "content_type",
+                              "size",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "company_name",
+                        "contact_name",
+                        "contact_email",
+                        "project_title",
+                        "project_type",
+                        "link_kind",
+                        "link_label",
+                        "files_count",
+                        "submitted_at",
+                        "created_at",
+                        "project_id",
+                        "contact_phone",
+                        "contact_title",
+                        "goals",
+                        "scope",
+                        "target_users",
+                        "target_date",
+                        "budget_range",
+                        "references",
+                        "reject_reason",
+                        "decided_by_name",
+                        "decided_at",
+                        "link_id",
+                        "files"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intakes/{id}/files/{fileId}/download": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "fileId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "expires_in": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "expires_in"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intakes/{id}/reject": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intakes/{id}/approve": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150
+                  },
+                  "pm_name": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "pm_email": {
+                    "nullable": true,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 254,
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      }
+                    ]
+                  },
+                  "pm_phone": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "start_date": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "target_date": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "template_id": {
+                    "type": "string",
+                    "enum": [
+                      "pengembangan-aplikasi",
+                      "website",
+                      "implementasi-sistem"
+                    ]
+                  },
+                  "create_client_account": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "project_id": {
+                          "type": "string"
+                        },
+                        "client": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "user_id": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "created": {
+                              "type": "boolean"
+                            },
+                            "temporary_password": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "user_id",
+                            "email",
+                            "created"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "client_access": {
+                          "type": "string",
+                          "enum": [
+                            "granted",
+                            "failed",
+                            "skipped"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project_id",
+                        "client",
+                        "client_access"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intake-links": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "public": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "active": {
+                              "type": "boolean"
+                            },
+                            "created_at": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "active",
+                            "created_at"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "invites": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "revoked_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "intake_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "intake_status": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "draft",
+                                  "submitted",
+                                  "approved",
+                                  "rejected"
+                                ]
+                              },
+                              "company_name": {
+                                "type": "string"
+                              },
+                              "contact_name": {
+                                "type": "string"
+                              },
+                              "contact_email": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "created_at",
+                              "revoked_at",
+                              "intake_id",
+                              "intake_status",
+                              "company_name",
+                              "contact_name",
+                              "contact_email"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "public",
+                        "invites"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "public"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "invite"
+                        ]
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150
+                      },
+                      "contact_name": {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      "contact_email": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              ""
+                            ]
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "company_name": {
+                        "type": "string",
+                        "maxLength": 150
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "label"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "invite"
+                          ]
+                        },
+                        "token": {
+                          "type": "string"
+                        },
+                        "intake_id": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "token",
+                        "intake_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intake-links/{id}/revoke": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/notifications": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "awaiting": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "project_id": {
+                                "type": "string"
+                              },
+                              "project_name": {
+                                "type": "string"
+                              },
+                              "milestone_id": {
+                                "type": "string"
+                              },
+                              "milestone_title": {
+                                "type": "string"
+                              },
+                              "due_date": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "project_id",
+                              "project_name",
+                              "milestone_id",
+                              "milestone_title",
+                              "due_date",
+                              "href"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "intakes_pending": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "company_name": {
+                                "type": "string"
+                              },
+                              "project_title": {
+                                "type": "string"
+                              },
+                              "submitted_at": {
+                                "type": "string"
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "company_name",
+                              "project_title",
+                              "submitted_at",
+                              "href"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "task_completed",
+                                  "task_reopened",
+                                  "milestone_started",
+                                  "milestone_submitted",
+                                  "milestone_approved",
+                                  "milestone_changes_requested",
+                                  "file_uploaded",
+                                  "note_posted",
+                                  "project_status_changed",
+                                  "project_health_changed",
+                                  "target_date_changed",
+                                  "project_created_from_intake"
+                                ]
+                              },
+                              "actor_name": {
+                                "type": "string"
+                              },
+                              "actor_role": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "project_id": {
+                                "type": "string"
+                              },
+                              "project_name": {
+                                "type": "string"
+                              },
+                              "milestone_id": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "payload": {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "type",
+                              "actor_name",
+                              "actor_role",
+                              "created_at",
+                              "project_id",
+                              "project_name",
+                              "milestone_id",
+                              "payload",
+                              "href"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "unseen_count": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "awaiting",
+                        "intakes_pending",
+                        "items",
+                        "unseen_count"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{id}/activities": {
       "get": {
         "parameters": [
@@ -654,7 +1911,8 @@
                                   "note_posted",
                                   "project_status_changed",
                                   "project_health_changed",
-                                  "target_date_changed"
+                                  "target_date_changed",
+                                  "project_created_from_intake"
                                 ]
                               },
                               "actor_id": {
@@ -916,177 +2174,6 @@
                       },
                       "required": [
                         "items"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "message",
-                    "code",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/notifications": {
-      "get": {
-        "parameters": [
-          {
-            "schema": {
-              "default": 20,
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
-            },
-            "in": "query",
-            "name": "limit",
-            "required": false
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "number"
-                    },
-                    "request_id": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "timestamp": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "awaiting": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "project_id": {
-                                "type": "string"
-                              },
-                              "project_name": {
-                                "type": "string"
-                              },
-                              "milestone_id": {
-                                "type": "string"
-                              },
-                              "milestone_title": {
-                                "type": "string"
-                              },
-                              "due_date": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "href": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "project_id",
-                              "project_name",
-                              "milestone_id",
-                              "milestone_title",
-                              "due_date",
-                              "href"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
-                                  "task_completed",
-                                  "task_reopened",
-                                  "milestone_started",
-                                  "milestone_submitted",
-                                  "milestone_approved",
-                                  "milestone_changes_requested",
-                                  "file_uploaded",
-                                  "note_posted",
-                                  "project_status_changed",
-                                  "project_health_changed",
-                                  "target_date_changed"
-                                ]
-                              },
-                              "actor_name": {
-                                "type": "string"
-                              },
-                              "actor_role": {
-                                "type": "string"
-                              },
-                              "created_at": {
-                                "type": "string"
-                              },
-                              "project_id": {
-                                "type": "string"
-                              },
-                              "project_name": {
-                                "type": "string"
-                              },
-                              "milestone_id": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "payload": {
-                                "type": "object",
-                                "additionalProperties": {}
-                              },
-                              "href": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "type",
-                              "actor_name",
-                              "actor_role",
-                              "created_at",
-                              "project_id",
-                              "project_name",
-                              "milestone_id",
-                              "payload",
-                              "href"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "unseen_count": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "awaiting",
-                        "items",
-                        "unseen_count"
                       ],
                       "additionalProperties": false
                     }
@@ -5488,7 +6575,8 @@
                                       "note_posted",
                                       "project_status_changed",
                                       "project_health_changed",
-                                      "target_date_changed"
+                                      "target_date_changed",
+                                      "project_created_from_intake"
                                     ]
                                   }
                                 },
@@ -5867,7 +6955,8 @@
                                                 "note_posted",
                                                 "project_status_changed",
                                                 "project_health_changed",
-                                                "target_date_changed"
+                                                "target_date_changed",
+                                                "project_created_from_intake"
                                               ]
                                             }
                                           },

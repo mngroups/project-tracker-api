@@ -36,6 +36,43 @@ export type ProjectWithCounts = ProjectRow & {
   awaitingCount: number;
 };
 
+/**
+ * Inserts a project with its template milestones and tasks using the given executor, so a caller
+ * can include it in a larger transaction (a bare `db` is not atomic: pass a transaction).
+ */
+export async function insertProjectTree(
+  tx: Db,
+  values: typeof projects.$inferInsert,
+  plan: readonly TemplateMilestone[] = []
+): Promise<ProjectRow> {
+  const [row] = await tx.insert(projects).values(values).returning();
+  const project = row as ProjectRow;
+  for (const [position, m] of plan.entries()) {
+    const [milestone] = await tx
+      .insert(milestones)
+      .values({
+        orgId: project.orgId,
+        projectId: project.id,
+        title: m.title,
+        description: m.description,
+        position,
+      })
+      .returning({ id: milestones.id });
+    if (m.tasks.length === 0) continue;
+    await tx.insert(tasks).values(
+      m.tasks.map((t, i) => ({
+        orgId: project.orgId,
+        projectId: project.id,
+        milestoneId: (milestone as { id: string }).id,
+        title: t.title,
+        position: i,
+        isInternal: t.internal ?? false,
+      }))
+    );
+  }
+  return project;
+}
+
 const num = (e: SQL) => e.mapWith(Number);
 
 /** Queries only: no business rules, no HTTP. Every query filters by `org_id`. */
@@ -224,34 +261,7 @@ export function createProjectsRepository(db: Db) {
       values: typeof projects.$inferInsert,
       plan: readonly TemplateMilestone[] = []
     ): Promise<ProjectRow> {
-      return db.transaction(async (tx) => {
-        const [row] = await tx.insert(projects).values(values).returning();
-        const project = row as ProjectRow;
-        for (const [position, m] of plan.entries()) {
-          const [milestone] = await tx
-            .insert(milestones)
-            .values({
-              orgId: project.orgId,
-              projectId: project.id,
-              title: m.title,
-              description: m.description,
-              position,
-            })
-            .returning({ id: milestones.id });
-          if (m.tasks.length === 0) continue;
-          await tx.insert(tasks).values(
-            m.tasks.map((t, i) => ({
-              orgId: project.orgId,
-              projectId: project.id,
-              milestoneId: (milestone as { id: string }).id,
-              title: t.title,
-              position: i,
-              isInternal: t.internal ?? false,
-            }))
-          );
-        }
-        return project;
-      });
+      return db.transaction((tx) => insertProjectTree(tx, values, plan));
     },
 
     async update(

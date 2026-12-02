@@ -1,0 +1,469 @@
+import type { DevIssuer } from "@mono/server-kit/dev";
+import Fastify, { type FastifyInstance } from "fastify";
+import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
+import { createTestDb } from "../../../__tests__/db.js";
+import {
+  bearer,
+  fakePresignerFor,
+  fakeProvisioner,
+  ORG_A,
+  ORG_B,
+  startTestIssuer,
+  testEnv,
+  tokenFor,
+} from "../../../__tests__/helpers.js";
+import type { Presigner } from "../../../app.js";
+import { buildApp } from "../../../app.js";
+import type { Db } from "../../../db/client.js";
+import { intakeAttachments, intakeLinks, intakes } from "../../../db/schema/index.js";
+import { publicIntakeRoutes } from "../public-routes.js";
+import type { PublicIntakeService } from "../public-service.js";
+import { hashToken } from "../repository.js";
+
+let issuer: DevIssuer;
+let app: FastifyInstance;
+let db: Db;
+let pm: string;
+let pmB: string;
+const presignerFor = fakePresignerFor();
+
+beforeAll(async () => {
+  issuer = await startTestIssuer();
+  pm = await tokenFor(issuer, ["project:all"], { sub: "pm-1", name: "Rina" });
+  pmB = await tokenFor(issuer, ["project:all"], { sub: "pm-b", orgId: ORG_B });
+});
+beforeEach(async () => {
+  const test = await createTestDb();
+  db = test.db;
+  app = await buildApp({
+    env: testEnv(issuer.issuer(), { TRUST_PROXY: "true" }),
+    db,
+    closeDb: test.close,
+    provisioner: fakeProvisioner(),
+    presignerFor: presignerFor as unknown as (p: string) => Presigner,
+    // The listing/download routes need a presigner too.
+    presigner: {
+      stat: async () => null,
+      presignDownload: async () => ({ url: "", expires_in: 1 }),
+    } as unknown as Presigner,
+  });
+});
+afterEach(() => app.close());
+afterAll(() => issuer.app.close());
+
+const manage = (token: string, method: "GET" | "POST", url: string, payload?: object) =>
+  app.inject({ method, url, headers: bearer(token), payload });
+// Each call comes from its own client IP (the app trusts the proxy header in these tests), so the
+// per-IP throttle never interferes; the throttle itself is tested separately.
+let ipCounter = 0;
+const anon = (method: "GET" | "PUT" | "POST", url: string, payload?: object) =>
+  app.inject({
+    method,
+    url,
+    payload,
+    headers: {
+      "x-forwarded-for": `10.1.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`,
+    },
+  });
+
+const FULL = {
+  company_name: "PT Maju",
+  contact_name: "Pak Budi",
+  contact_email: "Budi@Maju.ID",
+  contact_phone: "08123456789",
+  project_title: "Portal Pelanggan",
+  project_type: "website",
+  goals: "Pelanggan bisa memantau pesanan",
+  scope: "Login, daftar pesanan, unduh faktur",
+};
+
+async function invite(extra: object = {}, token = pm) {
+  const res = await manage(token, "POST", "/v1/intake-links", {
+    kind: "invite",
+    label: "Budi",
+    ...extra,
+  });
+  return res.json().data as { id: string; token: string; intake_id: string };
+}
+async function publicLink(token = pm) {
+  return (await manage(token, "POST", "/v1/intake-links", { kind: "public" })).json().data as {
+    id: string;
+    token: string;
+  };
+}
+
+describe("token handling", () => {
+  it("answers 404 for an unknown token and 410 for a revoked one, on every route", async () => {
+    const calls: ["GET" | "PUT" | "POST", string, object?][] = [
+      ["GET", "/v1/intake/nope"],
+      ["PUT", "/v1/intake/nope", {}],
+      ["POST", "/v1/intake/nope/submit", FULL],
+      [
+        "POST",
+        "/v1/intake/nope/files/presign",
+        { filename: "a.pdf", content_type: "application/pdf", size: 10 },
+      ],
+      ["POST", "/v1/intake/nope/files", { upload_uuid: "u", s3_key: "k", file_name: "a.pdf" }],
+    ];
+    for (const [method, url, body] of calls) {
+      const res = await anon(method, url, body);
+      expect(res.statusCode, url).toBe(404);
+      expect(res.json().message).toBe("Link tidak ditemukan");
+    }
+    const link = await invite();
+    await manage(pm, "POST", `/v1/intake-links/${link.id}/revoke`, {});
+    for (const [method, url, body] of calls) {
+      const res = await anon(method, url.replace("nope", link.token), body);
+      expect(res.statusCode, url).toBe(410);
+      expect(res.json().message).toBe("Link sudah tidak berlaku");
+    }
+  });
+
+  it("stores only the token hash (32 random bytes, base64url)", async () => {
+    const link = await invite();
+    expect(link.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const [row] = await db.select().from(intakeLinks);
+    expect(row?.tokenHash).toBe(hashToken(link.token));
+    expect(JSON.stringify(row)).not.toContain(link.token);
+  });
+
+  it("derives the org from the token only, never from the request", async () => {
+    const a = await invite({}, pm);
+    const b = await invite({ label: "B" }, pmB);
+    const res = await anon("GET", `/v1/intake/${b.token}?org_id=${ORG_A}`);
+    expect(res.statusCode).toBe(200);
+    const [rowB] = await db.select().from(intakeLinks);
+    expect([a.id, b.id]).toContain(rowB?.id);
+    const body = res.json().data;
+    expect(JSON.stringify(body)).not.toContain(ORG_A);
+    expect(JSON.stringify(body)).not.toContain(ORG_B);
+    expect(body.label).toBe("B");
+    // Submitting through B's token lands in org B.
+    await anon("PUT", `/v1/intake/${b.token}`, { company_name: "B Corp" });
+    const rows = await db.select().from(intakes);
+    expect(rows.find((r) => r.companyName === "B Corp")?.orgId).toBe(ORG_B);
+  });
+});
+
+describe("invite link", () => {
+  it("GET returns the prefilled draft, templates and no org data", async () => {
+    const link = await invite({ company_name: "PT Maju", contact_email: "A@B.ID" });
+    const res = await anon("GET", `/v1/intake/${link.token}`);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    const d = res.json().data;
+    expect(d).toMatchObject({ kind: "invite", label: "Budi", status: "draft", files: [] });
+    expect(d.intake).toMatchObject({ company_name: "PT Maju", contact_email: "a@b.id", goals: "" });
+    expect(d.templates.map((t: { id: string }) => t.id)).toContain("website");
+    expect(Object.keys(d.templates[0]).sort()).toEqual(["id", "name"]);
+  });
+
+  it("saves a draft partially, then submits once; later PUT and submit give 409", async () => {
+    const { token } = await invite();
+    const put = await anon("PUT", `/v1/intake/${token}`, {
+      company_name: "PT Maju",
+      goals: "Tujuan",
+    });
+    expect(put.statusCode).toBe(200);
+    expect(put.json().data.intake).toMatchObject({
+      company_name: "PT Maju",
+      goals: "Tujuan",
+      scope: "",
+    });
+    await anon("PUT", `/v1/intake/${token}`, {
+      scope: "Lingkup",
+      budget_range: "lt_50jt",
+      target_date: "2027-01-31",
+    });
+    const got = (await anon("GET", `/v1/intake/${token}`)).json().data.intake;
+    expect(got).toMatchObject({
+      company_name: "PT Maju",
+      scope: "Lingkup",
+      budget_range: "lt_50jt",
+      target_date: "2027-01-31",
+    });
+
+    const sub = await anon("POST", `/v1/intake/${token}/submit`, FULL);
+    expect(sub.statusCode).toBe(200);
+    expect(sub.json().data.status).toBe("submitted");
+    const stored = (await db.select().from(intakes))[0];
+    expect(stored).toMatchObject({ status: "submitted", contactEmail: "budi@maju.id" });
+    expect(stored?.submittedAt).toBeInstanceOf(Date);
+
+    const again = await anon("POST", `/v1/intake/${token}/submit`, FULL);
+    expect(again.statusCode).toBe(409);
+    expect(again.json().message).toBe("Formulir sudah dikirim");
+    const late = await anon("PUT", `/v1/intake/${token}`, { goals: "ubah" });
+    expect(late.statusCode).toBe(409);
+    expect((await anon("GET", `/v1/intake/${token}`)).json().data.status).toBe("submitted");
+  });
+
+  it("validates the draft and the submission", async () => {
+    const { token } = await invite();
+    expect(
+      (await anon("PUT", `/v1/intake/${token}`, { contact_email: "bukan-email" })).statusCode
+    ).toBe(422);
+    expect((await anon("PUT", `/v1/intake/${token}`, { goals: "x".repeat(4001) })).statusCode).toBe(
+      422
+    );
+    expect((await anon("PUT", `/v1/intake/${token}`, { budget_range: "gratis" })).statusCode).toBe(
+      422
+    );
+    expect((await anon("PUT", `/v1/intake/${token}`, { project_type: "nope" })).statusCode).toBe(
+      422
+    );
+    expect(
+      (await anon("PUT", `/v1/intake/${token}`, { contact_email: "", project_type: "" })).statusCode
+    ).toBe(200);
+
+    for (const field of Object.keys(FULL)) {
+      const { [field as keyof typeof FULL]: _omit, ...rest } = FULL;
+      const res = await anon("POST", `/v1/intake/${token}/submit`, rest);
+      expect(res.statusCode, field).toBe(422);
+    }
+    expect(
+      (await anon("POST", `/v1/intake/${token}/submit`, { ...FULL, contact_email: "x" })).statusCode
+    ).toBe(422);
+    expect(
+      (await anon("POST", `/v1/intake/${token}/submit`, { ...FULL, goals: "   " })).statusCode
+    ).toBe(422);
+    expect(
+      (await anon("POST", `/v1/intake/${token}/submit`, { ...FULL, project_type: "x" })).statusCode
+    ).toBe(422);
+    expect((await db.select().from(intakes))[0]?.status).toBe("draft");
+  });
+
+  it("drops a honeypot submission silently without storing anything", async () => {
+    const { token } = await invite();
+    const res = await anon("POST", `/v1/intake/${token}/submit`, {
+      ...FULL,
+      website: "http://spam",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.status).toBe("submitted");
+    const row = (await db.select().from(intakes))[0];
+    expect(row).toMatchObject({ status: "draft", companyName: "" });
+    // The real person can still submit afterwards.
+    expect((await anon("POST", `/v1/intake/${token}/submit`, FULL)).statusCode).toBe(200);
+  });
+});
+
+describe("public link", () => {
+  it("GET has no intake; PUT and files give 409", async () => {
+    const { token } = await publicLink();
+    const d = (await anon("GET", `/v1/intake/${token}`)).json().data;
+    expect(d).toMatchObject({ kind: "public", intake: null, status: null, files: [] });
+    expect((await anon("PUT", `/v1/intake/${token}`, { goals: "x" })).statusCode).toBe(409);
+    const pre = await anon("POST", `/v1/intake/${token}/files/presign`, {
+      filename: "a.pdf",
+      content_type: "application/pdf",
+      size: 10,
+    });
+    expect(pre.statusCode).toBe(409);
+    const com = await anon("POST", `/v1/intake/${token}/files`, {
+      upload_uuid: "u",
+      s3_key: "k",
+      file_name: "a.pdf",
+    });
+    expect(com.statusCode).toBe(409);
+  });
+
+  it("creates a new submitted intake on every submit", async () => {
+    const { token } = await publicLink();
+    const a = await anon("POST", `/v1/intake/${token}/submit`, FULL);
+    const b = await anon("POST", `/v1/intake/${token}/submit`, FULL);
+    expect(a.statusCode).toBe(200);
+    expect(b.statusCode).toBe(200);
+    expect(a.json().data.id).not.toBe(b.json().data.id);
+    const rows = await db.select().from(intakes);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.status === "submitted" && r.orgId === ORG_A)).toBe(true);
+  });
+
+  it("honeypot on the public link stores nothing", async () => {
+    const { token } = await publicLink();
+    const res = await anon("POST", `/v1/intake/${token}/submit`, { ...FULL, website: "x" });
+    expect(res.statusCode).toBe(200);
+    expect(await db.select().from(intakes)).toHaveLength(0);
+  });
+
+  it("rotating revokes the old link; at most one live public link exists", async () => {
+    const first = await publicLink();
+    const second = await publicLink();
+    expect((await anon("GET", `/v1/intake/${first.token}`)).statusCode).toBe(410);
+    expect((await anon("GET", `/v1/intake/${second.token}`)).statusCode).toBe(200);
+    const live = (await db.select().from(intakeLinks)).filter(
+      (l) => l.kind === "public" && !l.revokedAt
+    );
+    expect(live).toHaveLength(1);
+    // The database refuses a second live public link outright.
+    await expect(
+      db
+        .insert(intakeLinks)
+        .values({ orgId: ORG_A, kind: "public", tokenHash: "h2", createdBy: "x" })
+    ).rejects.toThrow();
+    // Another org may have its own.
+    expect((await publicLink(pmB)).token).toBeTruthy();
+  });
+});
+
+describe("files on an invite", () => {
+  const body = { filename: "brief.pdf", content_type: "application/pdf", size: 100 };
+
+  async function upload(token: string) {
+    const pre = await anon("POST", `/v1/intake/${token}/files/presign`, body);
+    const p = pre.json().data;
+    return anon("POST", `/v1/intake/${token}/files`, {
+      upload_uuid: p.upload_uuid,
+      s3_key: p.s3_key,
+      file_name: "brief.pdf",
+    });
+  }
+
+  it("presigns under intake/<id>/ and commits, listing the file", async () => {
+    const link = await invite();
+    const pre = await anon("POST", `/v1/intake/${link.token}/files/presign`, body);
+    expect(pre.statusCode).toBe(200);
+    expect(pre.json().data.s3_key).toMatch(
+      new RegExp(`^intake/${link.intake_id}/up-\\d+/brief.pdf$`)
+    );
+    const res = await upload(link.token);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data).toMatchObject({
+      file_name: "brief.pdf",
+      content_type: "application/pdf",
+      size: 1234,
+    });
+    const got = (await anon("GET", `/v1/intake/${link.token}`)).json().data;
+    expect(got.files).toHaveLength(1);
+    expect(Object.keys(got.files[0]).sort()).toEqual(["content_type", "file_name", "id", "size"]);
+  });
+
+  it("rejects keys that are not this intake's, missing objects and duplicates", async () => {
+    const a = await invite();
+    const b = await invite({ label: "B" });
+    const pre = (await anon("POST", `/v1/intake/${a.token}/files/presign`, body)).json().data;
+    const commit = (token: string, extra: object) =>
+      anon("POST", `/v1/intake/${token}/files`, {
+        upload_uuid: pre.upload_uuid,
+        s3_key: pre.s3_key,
+        file_name: "x.pdf",
+        ...extra,
+      });
+    // Another invite's token cannot claim A's key.
+    expect((await commit(b.token, {})).statusCode).toBe(422);
+    expect((await commit(a.token, { upload_uuid: "other" })).statusCode).toBe(422);
+    expect((await commit(a.token, { s3_key: "uploads/x/y.pdf" })).statusCode).toBe(422);
+    expect(
+      (await commit(a.token, { upload_uuid: "z", s3_key: `intake/${a.intake_id}/z/missing.pdf` }))
+        .statusCode
+    ).toBe(422);
+    expect((await commit(a.token, {})).statusCode).toBe(201);
+    const dup = await commit(a.token, {});
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json().message).toBe("File sudah tersimpan");
+  });
+
+  it("allows at most 5 files and none after submit", async () => {
+    const { token } = await invite();
+    for (let i = 0; i < 5; i++) expect((await upload(token)).statusCode).toBe(201);
+    const pre = await anon("POST", `/v1/intake/${token}/files/presign`, body);
+    expect(pre.statusCode).toBe(422);
+    expect(pre.json().message).toBe("Maksimal 5 berkas");
+    // A presign obtained earlier cannot slip a 6th in.
+    const rows = await db.select().from(intakeAttachments);
+    expect(rows).toHaveLength(5);
+    const extra = await anon("POST", `/v1/intake/${token}/files`, {
+      upload_uuid: "late",
+      s3_key: `intake/${(await db.select().from(intakes))[0]?.id}/late/a.pdf`,
+      file_name: "a.pdf",
+    });
+    expect(extra.statusCode).toBe(422);
+    await anon("POST", `/v1/intake/${token}/submit`, FULL);
+    const id = (await db.select().from(intakes))[0]?.id;
+    const afterSubmit = await anon("POST", `/v1/intake/${token}/files`, {
+      upload_uuid: "late",
+      s3_key: `intake/${id}/late/a.pdf`,
+      file_name: "a.pdf",
+    });
+    expect(afterSubmit.statusCode).toBe(409);
+    expect((await anon("POST", `/v1/intake/${token}/files/presign`, body)).statusCode).toBe(409);
+  });
+
+  it("refuses a commit when the intake was submitted in between", async () => {
+    const { token, intake_id } = await invite();
+    const pre = (await anon("POST", `/v1/intake/${token}/files/presign`, body)).json().data;
+    await db.update(intakes).set({ status: "submitted" });
+    const res = await anon("POST", `/v1/intake/${token}/files`, {
+      upload_uuid: pre.upload_uuid,
+      s3_key: pre.s3_key,
+      file_name: "x.pdf",
+    });
+    expect(res.statusCode).toBe(409);
+    expect(intake_id).toBeTruthy();
+  });
+});
+
+describe("hardening", () => {
+  it("declares public + rate limit config and hides the routes from the spec", async () => {
+    const seen: { url: string; config: Record<string, unknown>; hide?: boolean }[] = [];
+    const probe = Fastify();
+    probe.addHook("onRoute", (r) => {
+      if (r.method === "HEAD") return;
+      seen.push({
+        url: `${String(r.method)} ${r.url}`,
+        config: (r.config ?? {}) as Record<string, unknown>,
+        hide: (r.schema as { hide?: boolean } | undefined)?.hide,
+      });
+    });
+    probe.setValidatorCompiler(validatorCompiler);
+    probe.setSerializerCompiler(serializerCompiler);
+    await probe.register(publicIntakeRoutes, { service: {} as PublicIntakeService });
+    expect(seen.map((r) => r.url).sort()).toEqual([
+      "GET /v1/intake/:token",
+      "POST /v1/intake/:token/files",
+      "POST /v1/intake/:token/files/presign",
+      "POST /v1/intake/:token/submit",
+      "PUT /v1/intake/:token",
+    ]);
+    for (const r of seen) {
+      expect(r.config.public, r.url).toBe(true);
+      expect(r.config.rateLimit, r.url).toEqual({ max: 10, timeWindow: "1 minute" });
+      expect(r.hide, r.url).toBe(true);
+    }
+    await app.ready();
+    expect(JSON.stringify(app.swagger())).not.toContain("/v1/intake/{token}");
+  });
+
+  it("throttles an IP after 10 requests and keys by the forwarded client IP behind a proxy", async () => {
+    const test = await createTestDb();
+    const proxied = await buildApp({
+      env: testEnv(issuer.issuer(), { TRUST_PROXY: "true" }),
+      db: test.db,
+      closeDb: test.close,
+      provisioner: fakeProvisioner(),
+    });
+    try {
+      const get = (ip: string) =>
+        proxied.inject({
+          method: "GET",
+          url: "/v1/intake/unknown",
+          headers: { "x-forwarded-for": ip },
+        });
+      for (let i = 0; i < 10; i++) expect((await get("203.0.113.7")).statusCode).toBe(404);
+      expect((await get("203.0.113.7")).statusCode).toBe(429);
+      expect((await get("203.0.113.8")).statusCode).toBe(404);
+    } finally {
+      await proxied.close();
+    }
+  });
+
+  it("ignores a bearer token on public routes", async () => {
+    const link = await publicLink();
+    const res = await app.inject({
+      method: "GET",
+      url: `/v1/intake/${link.token}`,
+      headers: bearer(pm),
+    });
+    expect(res.statusCode).toBe(200);
+  });
+});

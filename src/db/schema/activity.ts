@@ -28,6 +28,7 @@ export const ACTIVITY_TYPES = [
   "project_status_changed",
   "project_health_changed",
   "target_date_changed",
+  "project_created_from_intake",
 ] as const;
 
 const orgId = () => uuid("org_id").notNull();

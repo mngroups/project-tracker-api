@@ -25,7 +25,18 @@ export const notificationRoutes: FastifyPluginAsyncZod<{ service: NotificationsS
         request.user?.permissions ?? new Set<string>(),
         PERMISSIONS.milestoneApprove
       );
-      reply.ok(await service.list(callerOf(request.user), request.query.limit, canApprove));
+      const canManageIntakes = isGranted(
+        request.user?.permissions ?? new Set<string>(),
+        PERMISSIONS.intakeManage
+      );
+      reply.ok(
+        await service.list(
+          callerOf(request.user),
+          request.query.limit,
+          canApprove,
+          canManageIntakes
+        )
+      );
     }
   );
 };

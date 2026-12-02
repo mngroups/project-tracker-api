@@ -101,3 +101,30 @@ export function fakeProvisioner() {
     },
   };
 }
+
+/** `presignerFor` stand-in: keys follow the real shape `${prefix}/${uuid}/${filename}`. */
+export function fakePresignerFor() {
+  let n = 0;
+  const prefixes: string[] = [];
+  const factory = (keyPrefix: string) => {
+    prefixes.push(keyPrefix);
+    return {
+      presign: async (p: { filename: string }) => {
+        const uuid = `up-${++n}`;
+        return {
+          upload_uuid: uuid,
+          s3_key: `${keyPrefix}/${uuid}/${p.filename}`,
+          presign_url: "https://s3.test/bucket",
+          fields: { key: `${keyPrefix}/${uuid}/${p.filename}` },
+        };
+      },
+      stat: async (key: string) =>
+        key.includes("missing") ? null : { size: 1234, contentType: "application/pdf" },
+      presignDownload: async (p: { key: string }) => ({
+        url: `https://s3.test/${p.key}`,
+        expires_in: 300,
+      }),
+    };
+  };
+  return Object.assign(factory, { prefixes });
+}

@@ -36,6 +36,13 @@
       "when": 1796204243496,
       "tag": "0004_strong_master_mold",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796204998880,
+      "tag": "0005_keen_jackpot",
+      "breakpoints": true
     }
   ]
 }

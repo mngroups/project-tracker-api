@@ -38,6 +38,11 @@ import { createInsightsRepository } from "./features/insights/repository.js";
 import { insightsRoutes } from "./features/insights/routes.js";
 import { createInsightsService } from "./features/insights/service.js";
 import { takeDailySnapshots, utcToday } from "./features/insights/snapshots.js";
+import { publicIntakeRoutes } from "./features/intakes/public-routes.js";
+import { createPublicIntakeService } from "./features/intakes/public-service.js";
+import { createIntakesRepository } from "./features/intakes/repository.js";
+import { intakeRoutes } from "./features/intakes/routes.js";
+import { createIntakesService } from "./features/intakes/service.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
 import { createMilestonesService } from "./features/milestones/service.js";
@@ -175,13 +180,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const activitiesRepo = createActivitiesRepository(opts.db);
   const activity = createActivityRecorder(activitiesRepo);
   const projectsRepo = createProjectsRepository(opts.db);
-  await app.register(activityRoutes, {
-    service: createActivitiesService(activitiesRepo, projectsRepo),
-  });
-  await app.register(notificationRoutes, {
-    service: createNotificationsService(activitiesRepo, createHomeRepository(opts.db)),
-  });
-  const milestonesRepo = createMilestonesRepository(opts.db);
   const provisioner =
     opts.provisioner ??
     createAuthProvisioner({
@@ -191,6 +189,26 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       adminBaseUrl: env.AUTH_ADMIN_BASE_URL,
       roleName: env.CLIENT_ROLE_NAME,
     });
+  const intakesRepo = createIntakesRepository(opts.db);
+  const intakesService = createIntakesService(intakesRepo, projectsRepo, provisioner, presigner);
+  const presignerFor =
+    opts.presignerFor ?? ((keyPrefix: string) => presignerFromEnv(env, keyPrefix));
+  await app.register(publicIntakeRoutes, {
+    service: createPublicIntakeService(intakesRepo, presignerFor, {
+      maxBytes: env.UPLOAD_MAX_BYTES,
+      allowedTypes: env.UPLOAD_ALLOWED_TYPES,
+    }),
+  });
+  await app.register(intakeRoutes, { service: intakesService });
+  await app.register(notificationRoutes, {
+    service: createNotificationsService(activitiesRepo, createHomeRepository(opts.db), (caller) =>
+      intakesService.pending(caller)
+    ),
+  });
+  await app.register(activityRoutes, {
+    service: createActivitiesService(activitiesRepo, projectsRepo),
+  });
+  const milestonesRepo = createMilestonesRepository(opts.db);
   await app.register(projectRoutes, {
     service: createProjectsService(projectsRepo, activity, provisioner),
   });
