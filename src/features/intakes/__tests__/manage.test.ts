@@ -402,6 +402,13 @@ describe("approve", () => {
     expect((await call(clientToken, "GET", "/v1/projects")).json().data.total).toBe(1);
     const asClient = await call(clientToken, "GET", `/v1/projects/${data.project_id}`);
     expect(asClient.json().data.intake_id).toBeNull();
+    // Tim cannot open the intake, so gets no link; Marketing and PM can.
+    const tim = await tokenFor(issuer, ["project:view", "project.internal:view"], { sub: "tim-1" });
+    const intakeIdOf = async (t: string) =>
+      (await call(t, "GET", `/v1/projects/${data.project_id}`)).json().data.intake_id;
+    expect(await intakeIdOf(tim)).toBeNull();
+    expect(await intakeIdOf(marketing)).toBe(id);
+    expect(await intakeIdOf(pm)).toBe(id);
     expect(
       (await call(pm, "POST", `/v1/intakes/${id}/approve`, { code: "PRJ-2", name: "Lagi" }))
         .statusCode

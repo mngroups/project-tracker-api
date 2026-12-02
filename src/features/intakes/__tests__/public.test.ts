@@ -252,6 +252,18 @@ describe("invite link", () => {
     expect((await put({ business_name: "x".repeat(151) })).statusCode).toBe(422);
     expect((await put({ services: "website" })).statusCode).toBe(422);
     expect((await put({ email: "", meeting_media: "" })).statusCode).toBe(200);
+    // Asset links are checked on drafts too: staff open them.
+    const badLink = await put({ assets: { logo: { link: "javascript:alert(1)" } } });
+    expect(badLink.statusCode).toBe(422);
+    expect(JSON.stringify(badLink.json())).toContain("Tautan harus diawali");
+    expect(
+      (await put({ assets: { logo: { link: "https://drive.example/x" }, copy: { link: "" } } }))
+        .statusCode
+    ).toBe(200);
+    expect((await db.select().from(intakes))[0]?.answers).not.toHaveProperty(
+      "assets.logo.link",
+      "javascript:alert(1)"
+    );
     // A draft is lenient: a half-typed email and an unknown option are accepted.
     expect((await put({ email: "bud", meeting_media: "telepati" })).statusCode).toBe(200);
 

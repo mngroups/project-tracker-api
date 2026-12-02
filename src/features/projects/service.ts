@@ -117,7 +117,7 @@ export function createProjectsService(
       completed_at: row.completedAt?.toISOString() ?? null,
       staging_url: row.stagingUrl,
       staging_version: row.stagingVersion,
-      intake_id: caller.scope === "org" ? row.intakeId : null,
+      intake_id: caller.canManageIntakes ? row.intakeId : null,
       milestones: ms.map((m) => toMilestone(m, byMilestone.get(m.id) ?? [])),
     };
   }

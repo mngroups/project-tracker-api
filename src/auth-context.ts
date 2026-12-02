@@ -11,6 +11,8 @@ export type Caller = {
   orgId: string;
   canSeeInternal: boolean;
   canManage: boolean;
+  /** May open "Calon project" (project.intake:manage): gates links to an intake. */
+  canManageIntakes: boolean;
   /** `org`: sees every project of the org; `member`: only projects they are a member of. */
   scope: "org" | "member";
   /** Display label of the caller's role, e.g. for the activity feed and notes. */
@@ -38,6 +40,7 @@ export function callerOf(user: AuthUser | null | undefined): Caller {
       (typeof name === "string" && name) || (typeof username === "string" && username) || user.id,
     orgId: user.orgId,
     canManage,
+    canManageIntakes: isGranted(user.permissions, PERMISSIONS.intakeManage),
     roleLabel: roleLabelOf([...user.permissions]),
     scope:
       canManage ||

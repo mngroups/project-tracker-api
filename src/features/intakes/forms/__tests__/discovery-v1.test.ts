@@ -145,7 +145,7 @@ describe("validation", () => {
       issuesOf({ ...FULL_ANSWERS, assets: { logo: { link: "" }, copy: { link: "http://x.id/a" } } })
     ).toEqual([]);
     expect(issuesOf({ ...FULL_ANSWERS, assets: { logo: { link: "ftp://x" } } })).toEqual([
-      "assets",
+      "assets.logo.link",
     ]);
     expect(issuesOf({ ...FULL_ANSWERS, assets: { rahasia: { link: "" } } })).toEqual(["assets"]);
     expect(issuesOf({ ...FULL_ANSWERS, email: "a@b" })).toEqual(["email"]);

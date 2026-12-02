@@ -38,7 +38,15 @@ function draftShape(q: Question): z.ZodType {
       return z.array(str(DEFAULT_MAX_LENGTH.multi)).max(MAX_CHOICES);
     case "checklist_assets":
       return z
-        .record(str(50), z.object({ link: str(max).default("") }))
+        .record(
+          str(50),
+          z.object({
+            // Checked on drafts too: staff open these links, so no javascript: and the like.
+            link: str(max)
+              .refine((l) => l === "" || isHttpUrl(l), MESSAGES_ANSWER.invalidLink)
+              .default(""),
+          })
+        )
         .refine((r) => Object.keys(r).length <= MAX_KEYS);
     case "date_or_flexible":
       return z.object({
@@ -115,10 +123,9 @@ function checkSubmit(spec: FormSpec, a: Answers, ctx: z.RefinementCtx) {
         break;
       }
       case "checklist_assets": {
-        const items = (v ?? {}) as Record<string, { link: string }>;
-        for (const [key, item] of Object.entries(items)) {
+        // Link schemes are already checked by the draft shape.
+        for (const key of Object.keys((v ?? {}) as object)) {
           if (!allowed.has(key)) bad(q.id, MESSAGES_ANSWER.invalidChoice);
-          else if (item.link && !isHttpUrl(item.link)) bad(q.id, MESSAGES_ANSWER.invalidLink);
         }
         break;
       }
