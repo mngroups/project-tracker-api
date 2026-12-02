@@ -8,6 +8,7 @@ import {
   type TaskRow,
   tasks,
 } from "../../db/schema/index.js";
+import type { TemplateMilestone } from "./templates.js";
 
 /** Escapes LIKE wildcards so user input matches literally (Postgres' default escape is `\`). */
 export function escapeLike(value: string): string {
@@ -161,9 +162,39 @@ export function createProjectsRepository(db: Db) {
         .orderBy(asc(tasks.position), asc(tasks.id));
     },
 
-    async insert(values: typeof projects.$inferInsert): Promise<ProjectRow> {
-      const [row] = await db.insert(projects).values(values).returning();
-      return row as ProjectRow;
+    /** The project plus its template milestones and tasks, all or nothing. */
+    async insert(
+      values: typeof projects.$inferInsert,
+      plan: readonly TemplateMilestone[] = []
+    ): Promise<ProjectRow> {
+      return db.transaction(async (tx) => {
+        const [row] = await tx.insert(projects).values(values).returning();
+        const project = row as ProjectRow;
+        for (const [position, m] of plan.entries()) {
+          const [milestone] = await tx
+            .insert(milestones)
+            .values({
+              orgId: project.orgId,
+              projectId: project.id,
+              title: m.title,
+              description: m.description,
+              position,
+            })
+            .returning({ id: milestones.id });
+          if (m.tasks.length === 0) continue;
+          await tx.insert(tasks).values(
+            m.tasks.map((t, i) => ({
+              orgId: project.orgId,
+              projectId: project.id,
+              milestoneId: (milestone as { id: string }).id,
+              title: t.title,
+              position: i,
+              isInternal: t.internal ?? false,
+            }))
+          );
+        }
+        return project;
+      });
     },
 
     async update(

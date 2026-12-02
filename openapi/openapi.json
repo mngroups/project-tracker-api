@@ -1325,6 +1325,14 @@
                     "nullable": true,
                     "type": "string",
                     "maxLength": 100
+                  },
+                  "template_id": {
+                    "type": "string",
+                    "enum": [
+                      "pengembangan-aplikasi",
+                      "website",
+                      "implementasi-sistem"
+                    ]
                   }
                 },
                 "required": [
@@ -1643,6 +1651,95 @@
                         "awaiting_approval"
                       ],
                       "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/project-templates": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "milestones": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "task_count": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "title",
+                                "description",
+                                "task_count"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "description",
+                          "milestones"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [

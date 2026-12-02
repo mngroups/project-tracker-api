@@ -153,6 +153,54 @@ describe("projects routes", () => {
     expect((await patch(pm, other, { code: "PRJ-1" })).statusCode).toBe(409);
   });
 
+  it("lists the built-in templates to managers only", async () => {
+    const res = await get(pm, "/v1/project-templates");
+    expect(res.statusCode).toBe(200);
+    const app_ = res.json().data.find((t: { id: string }) => t.id === "pengembangan-aplikasi");
+    expect(app_.milestones.map((m: { title: string }) => m.title)).toEqual([
+      "Discovery",
+      "Desain UI & Prototipe",
+      "Pengembangan",
+      "Uji & Peluncuran",
+    ]);
+    expect(app_.milestones[0].task_count).toBe(4);
+    expect((await get(client, "/v1/project-templates")).statusCode).toBe(403);
+  });
+
+  it("copies a template's milestones and tasks into a new project", async () => {
+    const res = await create(pm, { code: "PRJ-1", name: "Portal", template_id: "website" });
+    expect(res.statusCode).toBe(201);
+    const data = feProject.parse(res.json().data);
+    expect(data.milestones.map((m) => [m.title, m.position, m.status, m.due_date])).toEqual([
+      ["Perencanaan", 0, "pending", null],
+      ["Desain", 1, "pending", null],
+      ["Pengembangan & Konten", 2, "pending", null],
+      ["Peluncuran", 3, "pending", null],
+    ]);
+    const dev = data.milestones[2];
+    expect(dev?.description).toBe("Membangun halaman dan mengisi konten.");
+    expect(dev?.tasks.map((t) => [t.title, t.position, t.status, t.is_internal])).toEqual([
+      ["Pengembangan halaman", 0, "todo", false],
+      ["Input konten", 1, "todo", false],
+      ["Optimasi SEO dasar", 2, "todo", false],
+      ["Uji kecepatan dan tampilan mobile", 3, "todo", true],
+    ]);
+    // Template rows are scoped like any other: the client never sees the internal ones.
+    const seen = (await get(client, `/v1/projects/${data.id}`)).json().data;
+    expect(seen.milestones[2].tasks).toHaveLength(3);
+  });
+
+  it("rejects an unknown template and leaves nothing behind on a duplicate code", async () => {
+    expect((await create(pm, { code: "PRJ-1", name: "x", template_id: "nope" })).statusCode).toBe(
+      422
+    );
+    await makeProject();
+    const dup = await create(pm, { code: "PRJ-1", name: "y", template_id: "website" });
+    expect(dup.statusCode).toBe(409);
+    expect(await db.select().from(milestones)).toHaveLength(0);
+    expect(await db.select().from(tasks)).toHaveLength(0);
+  });
+
   it("forbids clients from managing and users without an org from anything", async () => {
     expect((await create(client, { code: "X", name: "x" })).statusCode).toBe(403);
     expect((await get(noOrg, "/v1/projects")).statusCode).toBe(403);

@@ -10,6 +10,7 @@ import {
   projectListSchema,
   projectSchema,
   projectSummarySchema,
+  projectTemplateListSchema,
   updateBodySchema,
 } from "./schema.js";
 import type { ProjectsService } from "./service.js";
@@ -43,6 +44,17 @@ export const projectRoutes: FastifyPluginAsyncZod<{ service: ProjectsService }> 
     },
     async (request, reply) => {
       reply.ok(await service.summary(callerOf(request.user)));
+    }
+  );
+
+  app.get(
+    "/v1/project-templates",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: { response: { 200: envelopeSchema(projectTemplateListSchema) } },
+    },
+    async (_request, reply) => {
+      reply.ok(service.templates());
     }
   );
 

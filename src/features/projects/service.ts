@@ -15,9 +15,11 @@ import type {
   Project,
   ProjectListItem,
   ProjectSummary,
+  ProjectTemplateList,
   TaskItem,
   UpdateBody,
 } from "./schema.js";
+import { findTemplate, PROJECT_TEMPLATES } from "./templates.js";
 
 export const MESSAGES = {
   notFound: "Data tidak ditemukan",
@@ -141,20 +143,38 @@ export function createProjectsService(repo: ProjectsRepository, activity: Activi
     },
 
     /** Fresh state of one project, as this caller may see it. Used by the nested features too. */
+    /** The built-in templates, as the create form lists them. */
+    templates(): ProjectTemplateList {
+      return PROJECT_TEMPLATES.map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        milestones: t.milestones.map((m) => ({
+          title: m.title,
+          description: m.description,
+          task_count: m.tasks.length,
+        })),
+      }));
+    },
+
     async getDetail(caller: Caller, id: string): Promise<Project> {
       return detail(caller, await mustFind(caller, id));
     },
 
     async create(caller: Caller, body: CreateBody): Promise<Project> {
       try {
-        const row = await repo.insert({
-          ...values(body),
-          code: body.code,
-          name: body.name,
-          orgId: caller.orgId,
-          createdBy: caller.userId,
-          completedAt: body.status === "completed" ? new Date() : null,
-        });
+        const template = body.template_id ? findTemplate(body.template_id) : undefined;
+        const row = await repo.insert(
+          {
+            ...values(body),
+            code: body.code,
+            name: body.name,
+            orgId: caller.orgId,
+            createdBy: caller.userId,
+            completedAt: body.status === "completed" ? new Date() : null,
+          },
+          template?.milestones
+        );
         return await detail(caller, row);
       } catch (err) {
         if (isUniqueViolation(err)) throw new AppError(409, MESSAGES.duplicateCode);

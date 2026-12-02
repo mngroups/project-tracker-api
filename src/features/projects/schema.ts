@@ -5,6 +5,7 @@ import {
   PROJECT_STATUSES,
   TASK_STATUSES,
 } from "../../db/schema/index.js";
+import { PROJECT_TEMPLATE_IDS } from "./templates.js";
 
 const date = z.iso.date();
 const timestamp = z.string();
@@ -107,8 +108,24 @@ const dateOrder = {
 export const createBodySchema = projectFields
   .partial()
   .required({ code: true, name: true })
+  .extend({ template_id: z.enum(PROJECT_TEMPLATE_IDS).optional() })
   .refine(targetNotBeforeStart, dateOrder);
 export const updateBodySchema = projectFields.partial().refine(targetNotBeforeStart, dateOrder);
+
+export const projectTemplateListSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    milestones: z.array(
+      z.object({
+        title: z.string(),
+        description: z.string(),
+        task_count: z.number(),
+      })
+    ),
+  })
+);
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export type TaskItem = z.infer<typeof taskSchema>;
@@ -119,3 +136,4 @@ export type ProjectSummary = z.infer<typeof projectSummarySchema>;
 export type ListQuery = z.infer<typeof listQuerySchema>;
 export type CreateBody = z.infer<typeof createBodySchema>;
 export type UpdateBody = z.infer<typeof updateBodySchema>;
+export type ProjectTemplateList = z.infer<typeof projectTemplateListSchema>;
