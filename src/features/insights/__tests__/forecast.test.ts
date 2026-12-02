@@ -26,6 +26,18 @@ describe("forecast", () => {
     expect(forecast(points, date, "in_progress")).toEqual({ kind: "on_target", date });
   });
 
+  it("tolerates a projection up to 3 days past the target", () => {
+    const points = series(15, 10, 52);
+    expect(forecast(points, day(30 - 3), "in_progress")).toEqual({
+      kind: "on_target",
+      date: day(30),
+    });
+    expect(forecast(points, day(30 - 4), "in_progress")).toMatchObject({
+      kind: "late",
+      days_late: 4,
+    });
+  });
+
   it("is late by the days between the target and the projected date", () => {
     const points = series(15, 10, 52);
     expect(forecast(points, day(30 - 5), "in_progress")).toEqual({

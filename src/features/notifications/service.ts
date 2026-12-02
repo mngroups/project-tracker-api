@@ -1,18 +1,29 @@
 import type { Caller } from "../../auth-context.js";
 import type { ActivitiesRepository } from "../activities/repository.js";
+import type { HomeRepository } from "../home/repository.js";
 import type { Notifications } from "./schema.js";
 
 /** Business logic: no Fastify, no SQL. */
-export function createNotificationsService(repo: ActivitiesRepository) {
+const approvalHref = (projectId: string, milestoneId: string) =>
+  `/projects/${projectId}?tab=milestone&modal=approval&target=${milestoneId}`;
+
+/** Business logic: no Fastify, no SQL. `canApprove` adds the caller's pending decisions. */
+export function createNotificationsService(repo: ActivitiesRepository, home: HomeRepository) {
   return {
-    async list(caller: Caller, limit: number): Promise<Notifications> {
-      const { rows, total } = await repo.unseenItems(
-        caller.orgId,
-        caller.userId,
-        caller.canSeeInternal,
-        limit
-      );
+    async list(caller: Caller, limit: number, canApprove: boolean): Promise<Notifications> {
+      const [{ rows, total }, awaiting] = await Promise.all([
+        repo.unseenItems(caller.orgId, caller.userId, caller.canSeeInternal, limit),
+        canApprove ? home.awaiting(caller.orgId) : Promise.resolve([]),
+      ]);
       return {
+        awaiting: awaiting.map((a) => ({
+          project_id: a.milestone.projectId,
+          project_name: a.projectName,
+          milestone_id: a.milestone.id,
+          milestone_title: a.milestone.title,
+          due_date: a.milestone.dueDate,
+          href: approvalHref(a.milestone.projectId, a.milestone.id),
+        })),
         items: rows.map((r) => ({
           id: r.id,
           type: r.type,
@@ -25,7 +36,7 @@ export function createNotificationsService(repo: ActivitiesRepository) {
           payload: (r.payload ?? {}) as Record<string, unknown>,
           href:
             r.type === "milestone_submitted" && r.milestoneId
-              ? `/projects/${r.projectId}?tab=milestone&modal=approval&target=${r.milestoneId}`
+              ? approvalHref(r.projectId, r.milestoneId)
               : `/projects/${r.projectId}?tab=aktivitas`,
         })),
         unseen_count: total,

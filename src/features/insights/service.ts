@@ -33,15 +33,16 @@ export function createInsightsService(
       const at = now();
       const today = witaToday(at);
 
-      const counts = await repo.taskCounts(caller.orgId, projectId, internal);
+      // Progress is the client's number for everyone (internal tasks never count).
+      const counts = await repo.taskCounts(caller.orgId, projectId, false);
       const progress = progressOf(counts.done, counts.total);
 
       const weekAgo = addDays(today, -7);
       const lastMonday = addDays(today, -((weekday(today) + 6) % 7));
       const mondays = Array.from({ length: 8 }, (_, i) => addDays(lastMonday, -7 * (7 - i)));
       const [recent, mondayPoints, acts] = await Promise.all([
-        repo.snapshotsSince(caller.orgId, projectId, addDays(today, -14), internal),
-        repo.snapshotsOn(caller.orgId, projectId, mondays, internal),
+        repo.snapshotsSince(caller.orgId, projectId, addDays(today, -14), false),
+        repo.snapshotsOn(caller.orgId, projectId, mondays, false),
         repo.activityCounts(caller.orgId, projectId, new Date(at.getTime() - WEEK_MS), internal),
       ]);
 

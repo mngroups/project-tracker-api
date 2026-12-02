@@ -1,3 +1,4 @@
+import { isGranted } from "@mono/auth";
 import { envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { callerOf } from "../../auth-context.js";
@@ -20,7 +21,11 @@ export const notificationRoutes: FastifyPluginAsyncZod<{ service: NotificationsS
       },
     },
     async (request, reply) => {
-      reply.ok(await service.list(callerOf(request.user), request.query.limit));
+      const canApprove = isGranted(
+        request.user?.permissions ?? new Set<string>(),
+        PERMISSIONS.milestoneApprove
+      );
+      reply.ok(await service.list(callerOf(request.user), request.query.limit, canApprove));
     }
   );
 };

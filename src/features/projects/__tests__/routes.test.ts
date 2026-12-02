@@ -52,6 +52,8 @@ const feListItem = z.object({
   milestone_done_count: z.number(),
   awaiting_approval_count: z.number(),
   pm_name: z.string().nullable(),
+  pm_email: z.string().nullable(),
+  pm_phone: z.string().nullable(),
   updated_at: z.string(),
 });
 const feProject = feListItem.extend({
@@ -133,6 +135,21 @@ describe("projects routes", () => {
       (await create(pm, { code: "P2", name: "n", pm_name: "" })).json().data.pm_name
     ).toBeNull();
     expect((await create(pm, { code: "P3", name: "n" })).json().data.pm_name).toBeNull();
+  });
+
+  it("stores the PM contact: phone normalised to international digits, blanks to null", async () => {
+    const id = await makeProject({ pm_email: "rina@flowkind.id", pm_phone: "0812-3456-7890" });
+    const data = (await get(pm, `/v1/projects/${id}`)).json().data;
+    expect(data).toMatchObject({ pm_email: "rina@flowkind.id", pm_phone: "6281234567890" });
+    expect((await patch(pm, id, { pm_phone: "+62 811 222 333" })).json().data.pm_phone).toBe(
+      "62811222333"
+    );
+    expect((await patch(pm, id, { pm_email: "", pm_phone: "" })).json().data).toMatchObject({
+      pm_email: null,
+      pm_phone: null,
+    });
+    expect((await patch(pm, id, { pm_email: "bukan-email" })).statusCode).toBe(422);
+    expect((await patch(pm, id, { pm_phone: "12" })).statusCode).toBe(422);
   });
 
   it("rejects a duplicate code with 409 and a target before the start with 422", async () => {
@@ -228,7 +245,7 @@ describe("projects routes", () => {
     expect((await get(pm, "/v1/projects/not-a-uuid")).statusCode).toBe(422);
   });
 
-  it("never leaks internal tasks into a client's progress, counts or lists", async () => {
+  it("never leaks internal tasks to a client; progress is the client's number for everyone", async () => {
     const id = await makeProject();
     const [m] = await db
       .insert(milestones)
@@ -241,8 +258,8 @@ describe("projects routes", () => {
     ]);
 
     const staff = feProject.parse((await get(pm, `/v1/projects/${id}`)).json().data);
-    expect(staff.progress).toBe(50);
-    expect(staff.milestones[0]?.progress).toBe(50);
+    expect(staff.progress).toBe(100);
+    expect(staff.milestones[0]?.progress).toBe(100);
     expect(staff.milestones[0]?.tasks).toHaveLength(2);
 
     const seen = feProject.parse((await get(client, `/v1/projects/${id}`)).json().data);
@@ -251,7 +268,7 @@ describe("projects routes", () => {
     expect(seen.milestones[0]?.tasks).toHaveLength(1);
     expect(JSON.stringify(seen)).not.toContain("Rahasia");
 
-    expect(feList.parse((await get(pm, "/v1/projects")).json().data).items[0]?.progress).toBe(50);
+    expect(feList.parse((await get(pm, "/v1/projects")).json().data).items[0]?.progress).toBe(100);
     expect(feList.parse((await get(client, "/v1/projects")).json().data).items[0]?.progress).toBe(
       100
     );

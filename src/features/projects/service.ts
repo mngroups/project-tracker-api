@@ -48,6 +48,8 @@ const toListItem = (row: ProjectRow, c: Counts): ProjectListItem => ({
   milestone_done_count: c.milestoneDone,
   awaiting_approval_count: c.awaitingCount,
   pm_name: row.pmName,
+  pm_email: row.pmEmail,
+  pm_phone: row.pmPhone,
   updated_at: row.updatedAt.toISOString(),
 });
 
@@ -62,6 +64,12 @@ export const toTask = (t: TaskRow): TaskItem => ({
   is_internal: t.isInternal,
 });
 
+/** Progress counts only client-visible tasks, so a PM quotes the same number the client sees. */
+export const clientProgress = (tasks: TaskRow[]): number => {
+  const counted = tasks.filter((t) => !t.isInternal);
+  return progressOf(counted.filter((t) => t.status === "done").length, counted.length);
+};
+
 export const toMilestone = (m: MilestoneRow, tasks: TaskRow[]): MilestoneItem => ({
   id: m.id,
   title: m.title,
@@ -69,7 +77,7 @@ export const toMilestone = (m: MilestoneRow, tasks: TaskRow[]): MilestoneItem =>
   position: m.position,
   due_date: m.dueDate,
   status: m.status,
-  progress: progressOf(tasks.filter((t) => t.status === "done").length, tasks.length),
+  progress: clientProgress(tasks),
   decided_by_name: m.decidedByName,
   decided_at: m.decidedAt?.toISOString() ?? null,
   decision_note: m.decisionNote,
@@ -86,11 +94,11 @@ export function createProjectsService(repo: ProjectsRepository, activity: Activi
     const byMilestone = new Map<string, TaskRow[]>();
     for (const t of ts)
       byMilestone.set(t.milestoneId, [...(byMilestone.get(t.milestoneId) ?? []), t]);
-    const done = ts.filter((t) => t.status === "done").length;
+    const counted = ts.filter((t) => !t.isInternal);
     return {
       ...toListItem(row, {
-        taskTotal: ts.length,
-        taskDone: done,
+        taskTotal: counted.length,
+        taskDone: counted.filter((t) => t.status === "done").length,
         milestoneCount: ms.length,
         milestoneDone: ms.filter((m) => m.status === "approved").length,
         awaitingCount: ms.filter((m) => m.status === "awaiting_approval").length,
@@ -116,6 +124,8 @@ export function createProjectsService(repo: ProjectsRepository, activity: Activi
     ...(body.start_date !== undefined && { startDate: body.start_date }),
     ...(body.target_date !== undefined && { targetDate: body.target_date }),
     ...(body.pm_name !== undefined && { pmName: body.pm_name }),
+    ...(body.pm_email !== undefined && { pmEmail: body.pm_email }),
+    ...(body.pm_phone !== undefined && { pmPhone: body.pm_phone }),
   });
 
   return {

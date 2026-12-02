@@ -48,6 +48,10 @@ export const projects = pgTable(
     name: varchar("name", { length: 150 }).notNull(),
     description: varchar("description", { length: 2000 }).notNull().default(""),
     pmName: varchar("pm_name", { length: 100 }),
+    /** How a client reaches the PM: shown as "Hubungi PM" on the project. */
+    pmEmail: varchar("pm_email", { length: 254 }),
+    /** WhatsApp number in international form, digits only (e.g. 6281234567890). */
+    pmPhone: varchar("pm_phone", { length: 20 }),
     status: text("status", { enum: PROJECT_STATUSES }).notNull().default("planning"),
     health: text("health", { enum: PROJECT_HEALTHS }).notNull().default("on_track"),
     startDate: date("start_date", { mode: "string" }),

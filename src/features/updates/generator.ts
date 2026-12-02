@@ -101,11 +101,12 @@ export async function generateWeeklyUpdates(db: Db, weekStart: string): Promise<
       const series = points
         .map((s) => ({
           day: s.day,
-          progress: internal ? s.progressInternal : s.progressClient,
+          // Progress is the client's number in both summaries.
+          progress: s.progressClient,
         }))
         .sort((a, b) => a.day.localeCompare(b.day));
       const last = series.at(-1);
-      const counted = live.filter((t) => internal || !t.isInternal);
+      const counted = live.filter((t) => !t.isInternal);
       const progress =
         last?.progress ??
         progressOf(counted.filter((t) => t.status === "done").length, counted.length);

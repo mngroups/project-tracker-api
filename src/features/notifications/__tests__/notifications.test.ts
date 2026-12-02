@@ -4,7 +4,7 @@ import { createTestDb } from "../../../__tests__/db.js";
 import { bearer, ORG_B, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
-import { projectViews } from "../../../db/schema/index.js";
+import { milestones, projectViews } from "../../../db/schema/index.js";
 import { createActivitiesRepository } from "../../activities/repository.js";
 
 let issuer: DevIssuer;
@@ -120,12 +120,44 @@ describe("GET /v1/notifications", () => {
     expect(t.unseen_count).toBe(2);
   });
 
+  it("lists milestones awaiting a decision to approvers only, without marking them seen", async () => {
+    const approver = await tokenFor(issuer, ["project:view", "project.milestone:approve"], {
+      sub: "c-2",
+    });
+    const p = await makeProject("P-A");
+    const [m] = await db
+      .insert(milestones)
+      .values({
+        orgId,
+        projectId: p,
+        title: "Desain",
+        position: 0,
+        status: "awaiting_approval",
+        dueDate: "2026-12-05",
+      })
+      .returning();
+    await add(p, { type: "milestone_submitted", milestoneId: m?.id as string });
+    const want = {
+      project_id: p,
+      project_name: "Nama P-A",
+      milestone_id: m?.id,
+      milestone_title: "Desain",
+      due_date: "2026-12-05",
+      href: `/projects/${p}?tab=milestone&modal=approval&target=${m?.id}`,
+    };
+    expect((await get(approver)).json().data.awaiting).toEqual([want]);
+    // Still listed on the next call: a pending decision is not an unseen row.
+    expect((await get(approver)).json().data.awaiting).toEqual([want]);
+    expect((await get(client)).json().data.awaiting).toEqual([]);
+    expect((await get(otherOrg)).json().data.awaiting).toEqual([]);
+  });
+
   it("excludes the viewer's own actions", async () => {
     const p = await makeProject("P-1");
     await setSeen(p, minutesAgo(60));
     await add(p, { actorId: "c-1" });
     const data = (await get(client)).json().data;
-    expect(data).toEqual({ items: [], unseen_count: 0 });
+    expect(data).toEqual({ awaiting: [], items: [], unseen_count: 0 });
   });
 
   it("first visit (no view row) counts nothing; seen rows are excluded", async () => {
@@ -140,7 +172,7 @@ describe("GET /v1/notifications", () => {
     const p = await makeProject("P-1");
     await setSeen(p, minutesAgo(60));
     await add(p);
-    expect((await get(otherOrg)).json().data).toEqual({ items: [], unseen_count: 0 });
+    expect((await get(otherOrg)).json().data).toEqual({ awaiting: [], items: [], unseen_count: 0 });
   });
 
   it("limit caps items but unseen_count stays the full total", async () => {

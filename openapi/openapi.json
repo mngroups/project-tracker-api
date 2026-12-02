@@ -977,6 +977,42 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "awaiting": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "project_id": {
+                                "type": "string"
+                              },
+                              "project_name": {
+                                "type": "string"
+                              },
+                              "milestone_id": {
+                                "type": "string"
+                              },
+                              "milestone_title": {
+                                "type": "string"
+                              },
+                              "due_date": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "href": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "project_id",
+                              "project_name",
+                              "milestone_id",
+                              "milestone_title",
+                              "due_date",
+                              "href"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "items": {
                           "type": "array",
                           "items": {
@@ -1048,6 +1084,7 @@
                         }
                       },
                       "required": [
+                        "awaiting",
                         "items",
                         "unseen_count"
                       ],
@@ -1222,6 +1259,14 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "pm_email": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pm_phone": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "updated_at": {
                                 "type": "string"
                               }
@@ -1240,6 +1285,8 @@
                               "milestone_done_count",
                               "awaiting_approval_count",
                               "pm_name",
+                              "pm_email",
+                              "pm_phone",
                               "updated_at"
                             ],
                             "additionalProperties": false
@@ -1325,6 +1372,27 @@
                     "nullable": true,
                     "type": "string",
                     "maxLength": 100
+                  },
+                  "pm_email": {
+                    "nullable": true,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 254,
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      }
+                    ]
+                  },
+                  "pm_phone": {
+                    "nullable": true,
+                    "type": "string"
                   },
                   "template_id": {
                     "type": "string",
@@ -1426,6 +1494,14 @@
                           "type": "number"
                         },
                         "pm_name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "pm_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "pm_phone": {
                           "nullable": true,
                           "type": "string"
                         },
@@ -1571,6 +1647,8 @@
                         "milestone_done_count",
                         "awaiting_approval_count",
                         "pm_name",
+                        "pm_email",
+                        "pm_phone",
                         "updated_at",
                         "description",
                         "completed_at",
@@ -1856,6 +1934,14 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "pm_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "pm_phone": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "updated_at": {
                           "type": "string"
                         },
@@ -1998,6 +2084,8 @@
                         "milestone_done_count",
                         "awaiting_approval_count",
                         "pm_name",
+                        "pm_email",
+                        "pm_phone",
                         "updated_at",
                         "description",
                         "completed_at",
@@ -2075,6 +2163,27 @@
                     "nullable": true,
                     "type": "string",
                     "maxLength": 100
+                  },
+                  "pm_email": {
+                    "nullable": true,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 254,
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      }
+                    ]
+                  },
+                  "pm_phone": {
+                    "nullable": true,
+                    "type": "string"
                   }
                 }
               }
@@ -2179,6 +2288,14 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "pm_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "pm_phone": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "updated_at": {
                           "type": "string"
                         },
@@ -2321,6 +2438,8 @@
                         "milestone_done_count",
                         "awaiting_approval_count",
                         "pm_name",
+                        "pm_email",
+                        "pm_phone",
                         "updated_at",
                         "description",
                         "completed_at",
@@ -5673,6 +5792,9 @@
                             "on_target": {
                               "type": "number"
                             },
+                            "forecastable": {
+                              "type": "number"
+                            },
                             "late": {
                               "type": "number"
                             },
@@ -5684,6 +5806,7 @@
                             "tasks_done_week",
                             "files_added_week",
                             "on_target",
+                            "forecastable",
                             "late",
                             "active"
                           ],

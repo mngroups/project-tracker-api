@@ -22,6 +22,13 @@
       "when": 1796117245975,
       "tag": "0002_greedy_cloak",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796200224484,
+      "tag": "0003_flowery_gideon",
+      "breakpoints": true
     }
   ]
 }

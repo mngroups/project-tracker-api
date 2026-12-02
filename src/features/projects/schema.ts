@@ -49,6 +49,8 @@ export const projectListItemSchema = z.object({
   milestone_done_count: z.number(),
   awaiting_approval_count: z.number(),
   pm_name: z.string().nullable(),
+  pm_email: z.string().nullable(),
+  pm_phone: z.string().nullable(),
   updated_at: timestamp,
 });
 
@@ -96,6 +98,22 @@ const projectFields = z.object({
     .max(100)
     .nullable()
     .transform((v) => v || null),
+  pm_email: z
+    .union([z.literal(""), z.email().max(254)])
+    .nullable()
+    .transform((v) => v || null),
+  // Kept as digits in international form so it can build a wa.me link: "0812…" -> "62812…".
+  pm_phone: z
+    .string()
+    .trim()
+    .nullable()
+    .transform((v) => {
+      const digits = (v ?? "").replace(/[\s\-().+]/g, "");
+      return digits.startsWith("0") ? `62${digits.slice(1)}` : digits || null;
+    })
+    .refine((v) => v === null || /^[1-9][0-9]{7,14}$/.test(v), {
+      message: "Nomor WhatsApp tidak valid",
+    }),
 });
 
 const targetNotBeforeStart = (v: { start_date?: string | null; target_date?: string | null }) =>

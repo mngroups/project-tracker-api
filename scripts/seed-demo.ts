@@ -172,6 +172,8 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
         name: seed.name,
         description: seed.description,
         pmName: RINA.name,
+        pmEmail: "rina@contoh.id",
+        pmPhone: "6281200000000",
         status: "in_progress" as const,
         health: seed.health,
         startDate: addDays(today, seed.startOffset),

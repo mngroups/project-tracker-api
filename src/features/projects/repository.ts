@@ -72,12 +72,8 @@ export function createProjectsRepository(db: Db) {
           done: num(sql`count(*) filter (where ${tasks.status} = 'done')`).as("task_done"),
         })
         .from(tasks)
-        .where(
-          and(
-            eq(tasks.orgId, scope.orgId),
-            scope.canSeeInternal ? undefined : eq(tasks.isInternal, false)
-          )
-        )
+        // Progress is the client's number for everyone: internal tasks never count.
+        .where(and(eq(tasks.orgId, scope.orgId), eq(tasks.isInternal, false)))
         .groupBy(tasks.projectId)
         .as("tc");
       const mc = db

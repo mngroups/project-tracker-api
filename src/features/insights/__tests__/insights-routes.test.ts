@@ -56,7 +56,8 @@ describe("insights", () => {
     expect((await insights(client, p)).progress).toBe(0);
     const internal = await insights(pm, p);
     expect(internal.week.tasks_done).toBe(1);
-    expect(internal.progress).toBe(50);
+    // Progress is the client's number for staff too.
+    expect(internal.progress).toBe(0);
   });
 
   it("progress_delta is null without a 7-day-old snapshot", async () => {

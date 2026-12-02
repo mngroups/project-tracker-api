@@ -54,8 +54,8 @@ export const PROJECT_TEMPLATES = [
         description: "Pengujian bersama klien, lalu rilis ke produksi.",
         tasks: [
           { title: "Pengujian internal (QA)", internal: true },
-          { title: "User acceptance test (UAT)" },
-          { title: "Perbaikan hasil UAT" },
+          { title: "Uji coba bersama klien" },
+          { title: "Perbaikan hasil uji coba" },
           { title: "Rilis ke produksi" },
           { title: "Serah terima dan dokumentasi" },
         ],
@@ -139,7 +139,7 @@ export const PROJECT_TEMPLATES = [
         title: "Go-live & Pendampingan",
         description: "Sistem dipakai penuh, dengan pendampingan awal.",
         tasks: [
-          { title: "Go-live" },
+          { title: "Sistem mulai dipakai" },
           { title: "Pendampingan pasca go-live" },
           { title: "Berita acara serah terima" },
         ],

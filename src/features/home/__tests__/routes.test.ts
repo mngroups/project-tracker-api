@@ -97,7 +97,14 @@ describe("GET /v1/home", () => {
     await call(pm, "POST", `/v1/projects/${p}/notes`, { body: "Halo klien" });
 
     const c = await home(client);
-    expect(c.insights).toMatchObject({ tasks_done_week: 0, files_added_week: 0, active: 1 });
+    expect(c.insights).toMatchObject({
+      tasks_done_week: 0,
+      files_added_week: 0,
+      active: 1,
+      // No snapshot history yet: nothing to forecast, so nothing counts against the ratio.
+      on_target: 0,
+      forecastable: 0,
+    });
     expect(c.projects[0]).toMatchObject({
       id: p,
       pm_name: "Rina",
@@ -108,7 +115,8 @@ describe("GET /v1/home", () => {
     });
     const t = await home(pm);
     expect(t.insights.tasks_done_week).toBe(1);
-    expect(t.projects[0].progress).toBe(50);
+    // Progress is the client's number for staff too.
+    expect(t.projects[0].progress).toBe(0);
   });
 
   it("orders open projects first and hides other orgs", async () => {

@@ -8,6 +8,8 @@ export type Forecast =
 const WINDOW_DAYS = 14;
 const MIN_POINTS = 7;
 const SEVERE_DAYS = 7;
+/** A projection this close past the target still counts as on target: the trend is noisy. */
+const TOLERANCE_DAYS = 3;
 const DAY_MS = 86_400_000;
 
 const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -35,7 +37,9 @@ export function forecast(
   if (velocity <= 0) return { kind: "insufficient" };
 
   const date = addDays(last.day, Math.ceil((100 - last.progress) / velocity));
-  if (targetDate === null || date <= targetDate) return { kind: "on_target", date };
+  if (targetDate === null || date <= addDays(targetDate, TOLERANCE_DAYS)) {
+    return { kind: "on_target", date };
+  }
   const daysLate = daysBetween(targetDate, date);
   return { kind: "late", date, days_late: daysLate, severe: daysLate > SEVERE_DAYS };
 }

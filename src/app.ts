@@ -172,7 +172,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(activityRoutes, {
     service: createActivitiesService(activitiesRepo, projectsRepo),
   });
-  await app.register(notificationRoutes, { service: createNotificationsService(activitiesRepo) });
+  await app.register(notificationRoutes, {
+    service: createNotificationsService(activitiesRepo, createHomeRepository(opts.db)),
+  });
   const milestonesRepo = createMilestonesRepository(opts.db);
   await app.register(projectRoutes, { service: createProjectsService(projectsRepo, activity) });
   await app.register(milestoneRoutes, {

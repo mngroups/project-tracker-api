@@ -27,8 +27,9 @@ export function createHomeService(
 
       const [list, counts, snaps, notes, nexts, unseen, awaiting, acts] = await Promise.all([
         repo.projects(caller.orgId),
-        repo.taskCounts(caller.orgId, internal),
-        repo.snapshotsSince(caller.orgId, addDays(today, -14), internal),
+        // Progress is the client's number for everyone (internal tasks never count).
+        repo.taskCounts(caller.orgId, false),
+        repo.snapshotsSince(caller.orgId, addDays(today, -14), false),
         repo.latestNotes(caller.orgId),
         repo.nextMilestones(caller.orgId),
         activities.unseenCounts(caller.orgId, caller.userId, internal),
@@ -44,6 +45,7 @@ export function createHomeService(
       let onTarget = 0;
       let late = 0;
       let active = 0;
+      let forecastable = 0;
       const items = list.map((p) => {
         const c = counts.get(p.id);
         const progress = progressOf(c?.done ?? 0, c?.total ?? 0);
@@ -54,6 +56,7 @@ export function createHomeService(
           const f = forecast(points, p.targetDate, p.status);
           if (f?.kind === "on_target") onTarget += 1;
           if (f?.kind === "late") late += 1;
+          if (f && f.kind !== "insufficient") forecastable += 1;
         }
         const note = notes.get(p.id);
         const next = nexts.get(p.id);
@@ -91,6 +94,7 @@ export function createHomeService(
           on_target: onTarget,
           late,
           active,
+          forecastable,
         },
       };
     },

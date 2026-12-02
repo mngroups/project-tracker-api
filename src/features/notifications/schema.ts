@@ -14,7 +14,18 @@ export const notificationItemSchema = z.object({
   href: z.string(),
 });
 
+/** A milestone waiting for this caller's decision: listed until it is decided, never "seen". */
+export const notificationActionSchema = z.object({
+  project_id: z.string(),
+  project_name: z.string(),
+  milestone_id: z.string(),
+  milestone_title: z.string(),
+  due_date: z.string().nullable(),
+  href: z.string(),
+});
+
 export const notificationsSchema = z.object({
+  awaiting: z.array(notificationActionSchema),
   items: z.array(notificationItemSchema),
   unseen_count: z.number(),
 });
