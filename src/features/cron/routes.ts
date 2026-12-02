@@ -4,7 +4,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { cronResultSchema } from "../insights/schema.js";
 
 export type CronJobs = {
-  /** Snapshots for the WITA day; returns the number of projects processed. */
+  /** Snapshots for the UTC day; returns the number of projects processed. */
   daily: () => Promise<number>;
   /** Weekly update generator; returns the number of projects processed. */
   weekly: () => Promise<number>;

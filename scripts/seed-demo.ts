@@ -17,7 +17,7 @@ import {
 } from "../src/db/schema/index.js";
 import type { ActivityType } from "../src/features/activities/recorder.js";
 import { addDays, forecast } from "../src/features/insights/forecast.js";
-import { witaToday } from "../src/features/insights/snapshots.js";
+import { utcToday } from "../src/features/insights/snapshots.js";
 import { progressOf } from "../src/features/projects/progress.js";
 import { previousMonday, type WeeklySummary } from "../src/features/updates/generator.js";
 
@@ -159,7 +159,7 @@ const PROJECTS: ProjectSeed[] = [
 ];
 
 export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): Promise<void> {
-  const today = witaToday(now);
+  const today = utcToday(now);
   const ago = (hours: number) => new Date(now.getTime() - hours * HOUR);
   const dayAgo = (days: number, hour = 9) =>
     new Date(now.getTime() - days * DAY - (12 - hour) * HOUR);
@@ -445,8 +445,8 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
 
       // Weekly update for last week, same shape the cron generator writes.
       const weekStart = previousMonday(today);
-      const from = new Date(`${weekStart}T00:00:00+08:00`).getTime();
-      const to = new Date(`${addDays(weekStart, 7)}T00:00:00+08:00`).getTime();
+      const from = new Date(`${weekStart}T00:00:00Z`).getTime();
+      const to = new Date(`${addDays(weekStart, 7)}T00:00:00Z`).getTime();
       const build = (internal: boolean): WeeklySummary => {
         const inWeek = acts.filter(
           (a) => a.at.getTime() >= from && a.at.getTime() < to && (internal || !a.internal)

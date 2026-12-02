@@ -6,7 +6,7 @@ import { MESSAGES } from "../projects/service.js";
 import { addDays, forecast } from "./forecast.js";
 import type { InsightsRepository } from "./repository.js";
 import type { Insights } from "./schema.js";
-import { witaToday } from "./snapshots.js";
+import { utcToday } from "./snapshots.js";
 
 const WEEK_MS = 7 * 86_400_000;
 const MILESTONE_TYPES = [
@@ -31,7 +31,7 @@ export function createInsightsService(
       if (!project) throw new AppError(404, MESSAGES.notFound);
       const internal = caller.canSeeInternal;
       const at = now();
-      const today = witaToday(at);
+      const today = utcToday(at);
 
       // Progress is the client's number for everyone (internal tasks never count).
       const counts = await repo.taskCounts(caller.orgId, projectId, false);

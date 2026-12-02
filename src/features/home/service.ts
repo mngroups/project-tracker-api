@@ -1,7 +1,7 @@
 import type { Caller } from "../../auth-context.js";
 import type { ActivitiesRepository } from "../activities/repository.js";
 import { addDays, forecast } from "../insights/forecast.js";
-import { witaToday } from "../insights/snapshots.js";
+import { utcToday } from "../insights/snapshots.js";
 import { toNoteItem } from "../notes/item.js";
 import { progressOf } from "../projects/progress.js";
 import type { UpdatesService } from "../updates/service.js";
@@ -22,7 +22,7 @@ export function createHomeService(
     async home(caller: Caller, canApprove: boolean): Promise<Home> {
       const internal = caller.canSeeInternal;
       const at = now();
-      const today = witaToday(at);
+      const today = utcToday(at);
       const weekAgo = addDays(today, -7);
 
       const [list, counts, snaps, notes, nexts, unseen, awaiting, acts] = await Promise.all([

@@ -28,8 +28,8 @@ const MILESTONE_TYPES: ActivityType[] = [
   "milestone_changes_requested",
 ];
 
-/** Start instant of a WITA (UTC+8, no DST) day. */
-export const witaStart = (day: string) => new Date(`${day}T00:00:00+08:00`);
+/** Start instant of a UTC day. */
+export const dayStart = (day: string) => new Date(`${day}T00:00:00Z`);
 
 const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 
@@ -40,12 +40,12 @@ export function previousMonday(today: string): string {
 
 /**
  * Upserts one `weekly_updates` row per open, non-archived project for the Monday
- * `weekStart`, covering `weekStart`..`weekStart + 6` (WITA). Idempotent per (project, week).
+ * `weekStart`, covering `weekStart`..`weekStart + 6` (UTC). Idempotent per (project, week).
  */
 export async function generateWeeklyUpdates(db: Db, weekStart: string): Promise<number> {
   const weekEnd = addDays(weekStart, 6);
-  const from = witaStart(weekStart);
-  const to = witaStart(addDays(weekStart, 7));
+  const from = dayStart(weekStart);
+  const to = dayStart(addDays(weekStart, 7));
 
   const open = await db
     .select()

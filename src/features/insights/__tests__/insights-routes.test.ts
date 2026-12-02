@@ -7,7 +7,7 @@ import type { Db } from "../../../db/client.js";
 import { progressSnapshots, tasks } from "../../../db/schema/index.js";
 import { createActivitiesRepository } from "../../activities/repository.js";
 import { addDays } from "../forecast.js";
-import { takeDailySnapshots, witaToday } from "../snapshots.js";
+import { takeDailySnapshots, utcToday } from "../snapshots.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
@@ -72,7 +72,7 @@ describe("insights", () => {
     await done(await add());
     await add();
     const orgId = (await db.query.projects.findFirst())?.orgId as string;
-    const today = witaToday();
+    const today = utcToday();
     await db.insert(progressSnapshots).values(
       Array.from({ length: 10 }, (_, i) => ({
         orgId,

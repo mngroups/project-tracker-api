@@ -5,7 +5,7 @@ import { addDays } from "../insights/forecast.js";
 import { toNoteItem } from "../notes/item.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import { MESSAGES } from "../projects/service.js";
-import { type WeeklySummary, witaStart } from "./generator.js";
+import { dayStart, type WeeklySummary } from "./generator.js";
 import type { UpdatesRepository } from "./repository.js";
 import type { WeeklyUpdateItem } from "./schema.js";
 
@@ -23,12 +23,12 @@ export function createUpdatesService(repo: UpdatesRepository, projects: Projects
     const notes = await repo.notesBetween(
       caller.orgId,
       rows.map((r) => r.projectId),
-      witaStart(starts[0] as string),
-      witaStart(addDays(starts.at(-1) as string, 7))
+      dayStart(starts[0] as string),
+      dayStart(addDays(starts.at(-1) as string, 7))
     );
     const present = (row: WeeklyUpdateRow): WeeklyUpdateItem => {
-      const from = witaStart(row.weekStart).getTime();
-      const to = witaStart(addDays(row.weekStart, 7)).getTime();
+      const from = dayStart(row.weekStart).getTime();
+      const to = dayStart(addDays(row.weekStart, 7)).getTime();
       return {
         week_start: row.weekStart,
         summary: (caller.canSeeInternal ? row.summaryInternal : row.summaryClient) as WeeklySummary,

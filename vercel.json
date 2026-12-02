@@ -4,8 +4,8 @@
   "buildCommand": "sh scripts/vercel-build.sh",
   "outputDirectory": "public",
   "crons": [
-    { "path": "/internal/cron/daily", "schedule": "5 16 * * *" },
-    { "path": "/internal/cron/weekly", "schedule": "0 0 * * 1" }
+    { "path": "/internal/cron/daily", "schedule": "5 0 * * *" },
+    { "path": "/internal/cron/weekly", "schedule": "15 0 * * 1" }
   ],
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
 }

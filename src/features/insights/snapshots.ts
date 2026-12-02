@@ -3,14 +3,9 @@ import type { Db } from "../../db/client.js";
 import { progressSnapshots, projects, tasks } from "../../db/schema/index.js";
 import { progressOf } from "../projects/progress.js";
 
-/** Today's `YYYY-MM-DD` in WITA (Asia/Makassar, UTC+8, no DST). */
-export function witaToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Makassar",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+/** Today's `YYYY-MM-DD` in UTC: days and weeks are bucketed in UTC; clients show local time. */
+export function utcToday(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
 }
 
 const num = (e: ReturnType<typeof sql>) => e.mapWith(Number);

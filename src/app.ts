@@ -37,7 +37,7 @@ import { createHomeService } from "./features/home/service.js";
 import { createInsightsRepository } from "./features/insights/repository.js";
 import { insightsRoutes } from "./features/insights/routes.js";
 import { createInsightsService } from "./features/insights/service.js";
-import { takeDailySnapshots, witaToday } from "./features/insights/snapshots.js";
+import { takeDailySnapshots, utcToday } from "./features/insights/snapshots.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
 import { createMilestonesService } from "./features/milestones/service.js";
@@ -218,8 +218,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(cronRoutes, {
     secret: env.CRON_SECRET,
     jobs: {
-      daily: () => takeDailySnapshots(opts.db, witaToday()),
-      weekly: () => generateWeeklyUpdates(opts.db, previousMonday(witaToday())),
+      daily: () => takeDailySnapshots(opts.db, utcToday()),
+      weekly: () => generateWeeklyUpdates(opts.db, previousMonday(utcToday())),
     },
   });
 
