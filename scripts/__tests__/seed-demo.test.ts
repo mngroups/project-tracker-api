@@ -7,6 +7,7 @@ import {
   attachments,
   milestones,
   progressSnapshots,
+  projectMembers,
   projectNotes,
   projects,
   projectViews,
@@ -96,6 +97,41 @@ describe("seedDemo", () => {
     expect(snaps.length).toBeGreaterThanOrEqual(14);
     const files = await db.select().from(attachments);
     expect(files.some((f) => f.fileName === "wireframe-v2.pdf")).toBe(true);
+  });
+});
+
+describe("seedDemo membership", () => {
+  const CLIENT = "996b2e27-5973-4fc5-a504-487d98786600";
+  const ORG_M = "00000000-0000-4000-8000-0000000000c3";
+
+  it("adds no members without a client user id", async () => {
+    await seedDemo(db, ORG_M, NOW);
+    expect(await db.select().from(projectMembers).where(eq(projectMembers.orgId, ORG_M))).toEqual(
+      []
+    );
+  });
+
+  it("makes the client a member of DEMO-01 and DEMO-02, idempotently", async () => {
+    await seedDemo(db, ORG_M, NOW, CLIENT);
+    await seedDemo(db, ORG_M, NOW, CLIENT);
+    const rows = await db.select().from(projectMembers).where(eq(projectMembers.orgId, ORG_M));
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.userId)).toEqual([CLIENT, CLIENT]);
+    expect(rows[0]).toMatchObject({
+      userName: "Budi Santoso",
+      userEmail: "budi.demo@example.test",
+    });
+  });
+
+  it("runSeed reads SEED_CLIENT_USER_ID", async () => {
+    const org = "00000000-0000-4000-8000-0000000000c4";
+    await runSeed(
+      { NODE_ENV: "development", SEED_ORG_ID: org, SEED_CLIENT_USER_ID: ` ${CLIENT} ` },
+      db,
+      NOW
+    );
+    const rows = await db.select().from(projectMembers).where(eq(projectMembers.orgId, org));
+    expect(rows.map((r) => r.userId)).toEqual([CLIENT, CLIENT]);
   });
 });
 

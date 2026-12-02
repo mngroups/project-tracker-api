@@ -11,6 +11,7 @@ import {
 import type {
   CreateBody,
   ListQuery,
+  MemberItem,
   MilestoneItem,
   Project,
   ProjectListItem,
@@ -110,7 +111,7 @@ export function createProjectsService(repo: ProjectsRepository, activity: Activi
   }
 
   async function mustFind(caller: Caller, id: string): Promise<ProjectRow> {
-    const row = await repo.findProject(caller.orgId, id);
+    const row = await repo.findProject(caller, id);
     if (!row) throw new AppError(404, MESSAGES.notFound);
     return row;
   }
@@ -141,7 +142,7 @@ export function createProjectsService(repo: ProjectsRepository, activity: Activi
     },
 
     async summary(caller: Caller): Promise<ProjectSummary> {
-      const s = await repo.summary(caller.orgId);
+      const s = await repo.summary(caller);
       return {
         total: s.total,
         on_track: s.onTrack,
@@ -169,6 +170,25 @@ export function createProjectsService(repo: ProjectsRepository, activity: Activi
 
     async getDetail(caller: Caller, id: string): Promise<Project> {
       return detail(caller, await mustFind(caller, id));
+    },
+
+    async listMembers(caller: Caller, id: string): Promise<MemberItem[]> {
+      await mustFind(caller, id);
+      const rows = await repo.listMembers(caller.orgId, id);
+      return rows.map((m) => ({
+        user_id: m.userId,
+        name: m.userName,
+        email: m.userEmail,
+        added_at: m.createdAt.toISOString(),
+      }));
+    },
+
+    async removeMember(caller: Caller, id: string, userId: string): Promise<null> {
+      await mustFind(caller, id);
+      if (!(await repo.removeMember(caller.orgId, id, userId))) {
+        throw new AppError(404, MESSAGES.notFound);
+      }
+      return null;
     },
 
     async create(caller: Caller, body: CreateBody): Promise<Project> {

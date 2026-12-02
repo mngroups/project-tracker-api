@@ -27,7 +27,7 @@ export function createInsightsService(
 ) {
   return {
     async insights(caller: Caller, projectId: string): Promise<Insights> {
-      const project = await projects.findProject(caller.orgId, projectId);
+      const project = await projects.findProject(caller, projectId);
       if (!project) throw new AppError(404, MESSAGES.notFound);
       const internal = caller.canSeeInternal;
       const at = now();

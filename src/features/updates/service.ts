@@ -49,7 +49,7 @@ export function createUpdatesService(repo: UpdatesRepository, projects: Projects
     latestMap,
 
     async latest(caller: Caller, projectId: string): Promise<WeeklyUpdateItem | null> {
-      if (!(await projects.findProject(caller.orgId, projectId))) {
+      if (!(await projects.findProject(caller, projectId))) {
         throw new AppError(404, MESSAGES.notFound);
       }
       return (await latestMap(caller, [projectId])).get(projectId) ?? null;

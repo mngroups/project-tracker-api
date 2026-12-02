@@ -9,7 +9,7 @@ import type { Feed } from "./schema.js";
 /** Business logic: no Fastify, no SQL. */
 export function createActivitiesService(repo: ActivitiesRepository, projects: ProjectsRepository) {
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
-    if (!(await projects.findProject(caller.orgId, projectId))) {
+    if (!(await projects.findProject(caller, projectId))) {
       throw new AppError(404, MESSAGES.notFound);
     }
   }
@@ -45,12 +45,12 @@ export function createActivitiesService(repo: ActivitiesRepository, projects: Pr
     },
 
     async markAllSeen(caller: Caller): Promise<null> {
-      await repo.markAllSeen(caller.orgId, caller.userId);
+      await repo.markAllSeen(caller);
       return null;
     },
 
     async unseen(caller: Caller): Promise<{ items: { project_id: string; count: number }[] }> {
-      const rows = await repo.unseenCounts(caller.orgId, caller.userId, caller.canSeeInternal);
+      const rows = await repo.unseenCounts(caller, caller.canSeeInternal);
       return {
         items: rows
           .filter((r) => r.count > 0)

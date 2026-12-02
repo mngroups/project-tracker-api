@@ -19,6 +19,7 @@ import type { ActivityType } from "../src/features/activities/recorder.js";
 import { addDays, forecast } from "../src/features/insights/forecast.js";
 import { utcToday } from "../src/features/insights/snapshots.js";
 import { progressOf } from "../src/features/projects/progress.js";
+import { createProjectsRepository } from "../src/features/projects/repository.js";
 import { previousMonday, type WeeklySummary } from "../src/features/updates/generator.js";
 
 const HOUR = 3_600_000;
@@ -158,7 +159,17 @@ const PROJECTS: ProjectSeed[] = [
   },
 ];
 
-export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): Promise<void> {
+/**
+ * `clientUserId` (the demo client's id in monexa-auth) becomes a member of every demo project:
+ * without membership a client sees no projects. Unset: no membership is seeded.
+ */
+export async function seedDemo(
+  db: Db,
+  orgId: string,
+  now: Date = new Date(),
+  clientUserId?: string
+): Promise<void> {
+  const projectIds: string[] = [];
   const today = utcToday(now);
   const ago = (hours: number) => new Date(now.getTime() - hours * HOUR);
   const dayAgo = (days: number, hour = 9) =>
@@ -208,6 +219,7 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
         projectId = (row as { id: string }).id;
       }
 
+      projectIds.push(projectId);
       const msIds = new Map<string, string>();
       const taskRefs = new Map<string, { id: string; title: string; milestoneTitle: string }>();
       for (const [mi, m] of seed.milestones.entries()) {
@@ -481,7 +493,21 @@ export async function seedDemo(db: Db, orgId: string, now: Date = new Date()): P
       });
     }
   });
+
+  if (clientUserId) {
+    const repo = createProjectsRepository(db);
+    for (const projectId of projectIds) {
+      await repo.addMember(orgId, projectId, {
+        userId: clientUserId,
+        name: SEED_CLIENT.name,
+        email: SEED_CLIENT.email,
+        addedBy: RINA.id,
+      });
+    }
+  }
 }
+
+export const SEED_CLIENT = { name: BUDI.name, email: "budi.demo@example.test" };
 
 type SeedEnv = Record<string, string | undefined>;
 
@@ -489,14 +515,15 @@ type SeedEnv = Record<string, string | undefined>;
 export async function runSeed(env: SeedEnv, db?: Db, now?: Date): Promise<void> {
   if (env.NODE_ENV === "production") throw new Error("db:seed refuses to run in production");
   const orgId = env.SEED_ORG_ID?.trim();
+  const clientUserId = env.SEED_CLIENT_USER_ID?.trim() || undefined;
   if (!orgId) throw new Error("SEED_ORG_ID is required (the id of the demo org in monexa-auth)");
-  if (db) return seedDemo(db, orgId, now);
+  if (db) return seedDemo(db, orgId, now, clientUserId);
   const url = env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required");
   const { createDb } = await import("../src/db/client.js");
   const handle = createDb(url, 1);
   try {
-    await seedDemo(handle.db, orgId, now);
+    await seedDemo(handle.db, orgId, now, clientUserId);
     console.log(`seeded demo data into org ${orgId}`);
   } finally {
     await handle.close();

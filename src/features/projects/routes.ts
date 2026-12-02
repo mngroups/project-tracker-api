@@ -7,6 +7,8 @@ import {
   createBodySchema,
   idParamsSchema,
   listQuerySchema,
+  memberListSchema,
+  memberParamsSchema,
   projectListSchema,
   projectSchema,
   projectSummarySchema,
@@ -66,6 +68,29 @@ export const projectRoutes: FastifyPluginAsyncZod<{ service: ProjectsService }> 
     },
     async (request, reply) => {
       reply.ok(await service.getDetail(callerOf(request.user), request.params.id));
+    }
+  );
+
+  app.get(
+    "/v1/projects/:id/members",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: { params: idParamsSchema, response: { 200: envelopeSchema(memberListSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.listMembers(callerOf(request.user), request.params.id));
+    }
+  );
+
+  app.delete(
+    "/v1/projects/:id/members/:userId",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: { params: memberParamsSchema, response: { 200: envelopeSchema(z.null()) } },
+    },
+    async (request, reply) => {
+      const { id, userId } = request.params;
+      reply.ok(await service.removeMember(callerOf(request.user), id, userId));
     }
   );
 

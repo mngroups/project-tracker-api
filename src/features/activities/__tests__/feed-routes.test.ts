@@ -1,7 +1,14 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
 import type { FastifyInstance } from "fastify";
 import { createTestDb } from "../../../__tests__/db.js";
-import { bearer, ORG_B, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
+import {
+  addMember,
+  bearer,
+  ORG_B,
+  startTestIssuer,
+  testEnv,
+  tokenFor,
+} from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { projectViews } from "../../../db/schema/index.js";
@@ -42,6 +49,7 @@ async function makeProject(code: string): Promise<string> {
   orgId = (
     await db.query.projects.findFirst({ where: (p, { eq }) => eq(p.id, res.json().data.id) })
   )?.orgId as string;
+  await addMember(db, res.json().data.id, "c-1");
   return res.json().data.id;
 }
 

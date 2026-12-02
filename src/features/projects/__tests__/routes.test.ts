@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createTestDb } from "../../../__tests__/db.js";
 import {
+  addMember,
   bearer,
   ORG_A,
   ORG_B,
@@ -102,6 +103,7 @@ const patch = (token: string, id: string, payload: Record<string, unknown>) =>
 
 async function makeProject(payload: Record<string, unknown> = {}): Promise<string> {
   const res = await create(pm, { code: "PRJ-1", name: "Website", ...payload });
+  await addMember(db, res.json().data.id, "user-1");
   return res.json().data.id;
 }
 
@@ -203,6 +205,7 @@ describe("projects routes", () => {
       ["Uji kecepatan dan tampilan mobile", 3, "todo", true],
     ]);
     // Template rows are scoped like any other: the client never sees the internal ones.
+    await addMember(db, data.id, "user-1");
     const seen = (await get(client, `/v1/projects/${data.id}`)).json().data;
     expect(seen.milestones[2].tasks).toHaveLength(3);
   });

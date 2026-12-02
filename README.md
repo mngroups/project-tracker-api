@@ -32,6 +32,14 @@ To run it with the FE template, set `API_BASE_URL=http://localhost:8080` in its 
 
 Every table has `org_id` and every query filters by the token's `org_id` (see `src/auth-context.ts`). A token without an org gets 403.
 
+## Client access
+
+A user without `project:manage`, `project.internal:view` or `project.intake:manage` (a Client) only sees the projects they are a member of: lists, summary, home, notifications, the feed and every nested route answer as if other projects did not exist (404). PM, Tim and Marketing (`project.intake:manage`) keep org-wide visibility; Marketing still never sees internal tasks or files.
+
+Membership lives in `project_members`. A PM lists a project's members with `GET /v1/projects/:id/members` and removes one with `DELETE /v1/projects/:id/members/:userId`. The visibility rule is one helper, `visibleProjects` in `src/features/projects/scope.ts`; the project lookup (`findProject`) applies it, so nested features inherit it. `pnpm db:seed` adds `SEED_CLIENT_USER_ID` to the demo projects.
+
+**Deploy note:** existing clients see no projects until they are added as members (run the migration, then add them).
+
 ## New app from this template
 
 1. Copy the repo and rename `name` in `package.json`.

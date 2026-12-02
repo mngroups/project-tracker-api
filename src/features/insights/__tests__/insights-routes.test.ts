@@ -1,7 +1,13 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
 import type { FastifyInstance } from "fastify";
 import { createTestDb } from "../../../__tests__/db.js";
-import { bearer, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
+import {
+  addMember,
+  bearer,
+  startTestIssuer,
+  testEnv,
+  tokenFor,
+} from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { progressSnapshots, tasks } from "../../../db/schema/index.js";
@@ -33,6 +39,7 @@ const call = (token: string, method: "GET" | "POST" | "PATCH", url: string, payl
 
 async function setup() {
   const p = (await call(pm, "POST", "/v1/projects", { code: "P-1", name: "P" })).json().data.id;
+  await addMember(db, p, "c-1");
   const m = (await call(pm, "POST", `/v1/projects/${p}/milestones`, { title: "M" })).json().data.id;
   const add = async (extra: object = {}) =>
     (

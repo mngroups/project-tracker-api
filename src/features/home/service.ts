@@ -26,15 +26,15 @@ export function createHomeService(
       const weekAgo = addDays(today, -7);
 
       const [list, counts, snaps, notes, nexts, unseen, awaiting, acts] = await Promise.all([
-        repo.projects(caller.orgId),
+        repo.projects(caller),
         // Progress is the client's number for everyone (internal tasks never count).
-        repo.taskCounts(caller.orgId, false),
-        repo.snapshotsSince(caller.orgId, addDays(today, -14), false),
-        repo.latestNotes(caller.orgId),
-        repo.nextMilestones(caller.orgId),
-        activities.unseenCounts(caller.orgId, caller.userId, internal),
-        canApprove ? repo.awaiting(caller.orgId) : Promise.resolve([]),
-        repo.activityCounts(caller.orgId, new Date(at.getTime() - WEEK_MS), internal),
+        repo.taskCounts(caller, false),
+        repo.snapshotsSince(caller, addDays(today, -14), false),
+        repo.latestNotes(caller),
+        repo.nextMilestones(caller),
+        activities.unseenCounts(caller, internal),
+        canApprove ? repo.awaiting(caller) : Promise.resolve([]),
+        repo.activityCounts(caller, new Date(at.getTime() - WEEK_MS), internal),
       ]);
       const unseenBy = new Map(unseen.map((u) => [u.projectId, u.count]));
       const latestUpdates = await updates.latestMap(

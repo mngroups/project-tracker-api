@@ -151,8 +151,30 @@ export const attachments = pgTable(
   (t) => [index("attachments_project_created_idx").on(t.projectId, t.createdAt.desc())]
 );
 
+/** Who may see a project besides org-wide roles: a Client only sees projects they are a member of. */
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    id: id(),
+    orgId: orgId(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    userName: varchar("user_name", { length: 100 }).notNull(),
+    userEmail: varchar("user_email", { length: 254 }).notNull(),
+    addedBy: text("added_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("project_members_project_user_unique").on(t.projectId, t.userId),
+    index("project_members_org_user_idx").on(t.orgId, t.userId),
+  ]
+);
+
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 export type ProjectRow = typeof projects.$inferSelect;
 export type MilestoneRow = typeof milestones.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
 export type AttachmentRow = typeof attachments.$inferSelect;
+export type ProjectMemberRow = typeof projectMembers.$inferSelect;

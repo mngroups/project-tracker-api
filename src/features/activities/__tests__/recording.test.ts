@@ -2,7 +2,13 @@ import type { DevIssuer } from "@mono/server-kit/dev";
 import { asc } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { createTestDb } from "../../../__tests__/db.js";
-import { bearer, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
+import {
+  addMember,
+  bearer,
+  startTestIssuer,
+  testEnv,
+  tokenFor,
+} from "../../../__tests__/helpers.js";
 import { buildApp, type Presigner } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { activities } from "../../../db/schema/index.js";
@@ -60,6 +66,7 @@ async function setup(taskExtra: Record<string, unknown> = {}) {
       ...taskExtra,
     })
   ).json().data.id;
+  await addMember(db, p, "c-1");
   return { p, m, t };
 }
 

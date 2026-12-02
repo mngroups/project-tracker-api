@@ -62,3 +62,19 @@ export const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 /** A database stand-in whose health query succeeds. */
 export const okDb = { execute: async () => ({ rows: [] }) };
+
+/** Makes `userId` a member of the project (what a client needs to see it). Idempotent. */
+export async function addMember(
+  db: import("../db/client.js").Db,
+  projectId: string,
+  userId: string,
+  orgId: string = ORG_A
+): Promise<void> {
+  const { createProjectsRepository } = await import("../features/projects/repository.js");
+  await createProjectsRepository(db).addMember(orgId, projectId, {
+    userId,
+    name: userId,
+    email: `${userId}@example.test`,
+    addedBy: "test",
+  });
+}

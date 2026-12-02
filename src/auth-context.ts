@@ -11,6 +11,8 @@ export type Caller = {
   orgId: string;
   canSeeInternal: boolean;
   canManage: boolean;
+  /** `org`: sees every project of the org; `member`: only projects they are a member of. */
+  scope: "org" | "member";
   /** Display label of the caller's role, e.g. for the activity feed and notes. */
   roleLabel: string;
 };
@@ -20,6 +22,7 @@ export function roleLabelOf(permissions: readonly string[]): string {
   const granted = new Set(permissions);
   if (isGranted(granted, PERMISSIONS.manage)) return "Project Manager";
   if (isGranted(granted, PERMISSIONS.internalView)) return "Tim";
+  if (isGranted(granted, PERMISSIONS.intakeManage)) return "Marketing";
   if (isGranted(granted, PERMISSIONS.milestoneApprove)) return "Klien";
   return "Anggota";
 }
@@ -36,6 +39,12 @@ export function callerOf(user: AuthUser | null | undefined): Caller {
     orgId: user.orgId,
     canManage,
     roleLabel: roleLabelOf([...user.permissions]),
+    scope:
+      canManage ||
+      isGranted(user.permissions, PERMISSIONS.internalView) ||
+      isGranted(user.permissions, PERMISSIONS.intakeManage)
+        ? "org"
+        : "member",
     canSeeInternal: canManage || isGranted(user.permissions, PERMISSIONS.internalView),
   };
 }

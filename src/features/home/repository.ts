@@ -11,6 +11,7 @@ import {
   projects,
   tasks,
 } from "../../db/schema/index.js";
+import { type ScopeCaller, visibleProjects } from "../projects/scope.js";
 
 export type AwaitingRow = {
   milestone: MilestoneRow;
@@ -23,11 +24,17 @@ export type AwaitingRow = {
 export function createHomeRepository(db: Db) {
   return {
     /** Non-archived projects: active statuses first, then most recently updated. */
-    async projects(orgId: string): Promise<ProjectRow[]> {
+    async projects(caller: ScopeCaller): Promise<ProjectRow[]> {
       return db
         .select()
         .from(projects)
-        .where(and(eq(projects.orgId, orgId), isNull(projects.archivedAt)))
+        .where(
+          and(
+            eq(projects.orgId, caller.orgId),
+            isNull(projects.archivedAt),
+            visibleProjects(caller, projects.id)
+          )
+        )
         .orderBy(
           sql`case when ${projects.status} in ('in_progress', 'planning', 'on_hold') then 0 else 1 end`,
           desc(projects.updatedAt),
@@ -35,7 +42,7 @@ export function createHomeRepository(db: Db) {
         );
     },
 
-    async taskCounts(orgId: string, includeInternal: boolean) {
+    async taskCounts(caller: ScopeCaller, includeInternal: boolean) {
       const rows = await db
         .select({
           projectId: tasks.projectId,
@@ -44,13 +51,17 @@ export function createHomeRepository(db: Db) {
         })
         .from(tasks)
         .where(
-          and(eq(tasks.orgId, orgId), includeInternal ? undefined : eq(tasks.isInternal, false))
+          and(
+            eq(tasks.orgId, caller.orgId),
+            visibleProjects(caller, tasks.projectId),
+            includeInternal ? undefined : eq(tasks.isInternal, false)
+          )
         )
         .groupBy(tasks.projectId);
       return new Map(rows.map((r) => [r.projectId, r]));
     },
 
-    async snapshotsSince(orgId: string, since: string, includeInternal: boolean) {
+    async snapshotsSince(caller: ScopeCaller, since: string, includeInternal: boolean) {
       const rows = await db
         .select({
           projectId: progressSnapshots.projectId,
@@ -59,7 +70,13 @@ export function createHomeRepository(db: Db) {
           internal: progressSnapshots.progressInternal,
         })
         .from(progressSnapshots)
-        .where(and(eq(progressSnapshots.orgId, orgId), gte(progressSnapshots.day, since)))
+        .where(
+          and(
+            eq(progressSnapshots.orgId, caller.orgId),
+            visibleProjects(caller, progressSnapshots.projectId),
+            gte(progressSnapshots.day, since)
+          )
+        )
         .orderBy(progressSnapshots.day);
       return rows.map((r) => ({
         projectId: r.projectId,
@@ -68,36 +85,45 @@ export function createHomeRepository(db: Db) {
       }));
     },
 
-    async latestNotes(orgId: string): Promise<Map<string, ProjectNoteRow>> {
+    async latestNotes(caller: ScopeCaller): Promise<Map<string, ProjectNoteRow>> {
       const rows = await db
         .selectDistinctOn([projectNotes.projectId])
         .from(projectNotes)
-        .where(eq(projectNotes.orgId, orgId))
+        .where(
+          and(eq(projectNotes.orgId, caller.orgId), visibleProjects(caller, projectNotes.projectId))
+        )
         .orderBy(projectNotes.projectId, desc(projectNotes.createdAt), desc(projectNotes.id));
       return new Map(rows.map((r) => [r.projectId, r]));
     },
 
     /** First milestone by position that is not approved, per project. */
-    async nextMilestones(orgId: string): Promise<Map<string, MilestoneRow>> {
+    async nextMilestones(caller: ScopeCaller): Promise<Map<string, MilestoneRow>> {
       const rows = await db
         .selectDistinctOn([milestones.projectId])
         .from(milestones)
-        .where(and(eq(milestones.orgId, orgId), ne(milestones.status, "approved")))
+        .where(
+          and(
+            eq(milestones.orgId, caller.orgId),
+            visibleProjects(caller, milestones.projectId),
+            ne(milestones.status, "approved")
+          )
+        )
         .orderBy(milestones.projectId, asc(milestones.position));
       return new Map(rows.map((r) => [r.projectId, r]));
     },
 
     /** Milestones awaiting approval with their latest submission, oldest submission first. */
-    async awaiting(orgId: string): Promise<AwaitingRow[]> {
+    async awaiting(caller: ScopeCaller): Promise<AwaitingRow[]> {
       const rows = await db
         .select({ milestone: milestones, projectName: projects.name })
         .from(milestones)
         .innerJoin(projects, eq(projects.id, milestones.projectId))
         .where(
           and(
-            eq(milestones.orgId, orgId),
+            eq(milestones.orgId, caller.orgId),
             eq(milestones.status, "awaiting_approval"),
-            isNull(projects.archivedAt)
+            isNull(projects.archivedAt),
+            visibleProjects(caller, milestones.projectId)
           )
         );
       if (rows.length === 0) return [];
@@ -110,7 +136,7 @@ export function createHomeRepository(db: Db) {
         .from(activities)
         .where(
           and(
-            eq(activities.orgId, orgId),
+            eq(activities.orgId, caller.orgId),
             eq(activities.type, "milestone_submitted"),
             inArray(
               activities.milestoneId,
@@ -134,15 +160,16 @@ export function createHomeRepository(db: Db) {
     },
 
     /** Caller-visible activity counts per type since `since`, across the org. */
-    async activityCounts(orgId: string, since: Date, includeInternal: boolean) {
+    async activityCounts(caller: ScopeCaller, since: Date, includeInternal: boolean) {
       const rows = await db
         .select({ type: activities.type, n: count() })
         .from(activities)
         .innerJoin(projects, eq(projects.id, activities.projectId))
         .where(
           and(
-            eq(activities.orgId, orgId),
+            eq(activities.orgId, caller.orgId),
             isNull(projects.archivedAt),
+            visibleProjects(caller, activities.projectId),
             gte(activities.createdAt, since),
             includeInternal ? undefined : eq(activities.isInternal, false)
           )

@@ -28,7 +28,7 @@ export function createNotesService(
   const toItem = toNoteItem;
 
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
-    if (!(await projects.findProject(caller.orgId, projectId))) {
+    if (!(await projects.findProject(caller, projectId))) {
       throw new AppError(404, MESSAGES.notFound);
     }
   }

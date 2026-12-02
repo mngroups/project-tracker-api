@@ -10,6 +10,16 @@ import { PROJECT_TEMPLATE_IDS } from "./templates.js";
 const date = z.iso.date();
 const timestamp = z.string();
 
+export const memberSchema = z.object({
+  user_id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  added_at: z.string(),
+});
+export const memberListSchema = z.array(memberSchema);
+export const memberParamsSchema = z.object({ id: z.uuid(), userId: z.string().min(1).max(200) });
+export type MemberItem = z.infer<typeof memberSchema>;
+
 export const taskSchema = z.object({
   id: z.string(),
   milestone_id: z.string(),

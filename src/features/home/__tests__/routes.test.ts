@@ -2,7 +2,14 @@ import type { DevIssuer } from "@mono/server-kit/dev";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { createTestDb } from "../../../__tests__/db.js";
-import { bearer, ORG_B, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
+import {
+  addMember,
+  bearer,
+  ORG_B,
+  startTestIssuer,
+  testEnv,
+  tokenFor,
+} from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { activities, projectNotes, projects, weeklyUpdates } from "../../../db/schema/index.js";
@@ -42,6 +49,8 @@ async function makeProject(code: string) {
   const p = (
     await call(pm, "POST", "/v1/projects", { code, name: `Proyek ${code}`, pm_name: "Rina" })
   ).json().data.id as string;
+  await addMember(db, p, "c-1");
+  await addMember(db, p, "v-1");
   const mk = async (title: string) =>
     (await call(pm, "POST", `/v1/projects/${p}/milestones`, { title })).json().data.id as string;
   return { p, mk };
@@ -123,7 +132,11 @@ describe("GET /v1/home", () => {
     const a = await makeProject("P-1");
     const b = await makeProject("P-2");
     await call(pm, "PATCH", `/v1/projects/${a.p}`, { status: "completed" });
-    await db.insert(projects).values({ orgId: ORG_B, code: "X", name: "X", createdBy: "u" });
+    const [x] = await db
+      .insert(projects)
+      .values({ orgId: ORG_B, code: "X", name: "X", createdBy: "u" })
+      .returning();
+    await addMember(db, (x as { id: string }).id, "o-1", ORG_B);
     const ids = (await home(viewer)).projects.map((x: { id: string }) => x.id);
     expect(ids).toEqual([b.p, a.p]);
     expect((await home(other)).projects.map((x: { name: string }) => x.name)).toEqual(["X"]);

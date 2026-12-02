@@ -57,6 +57,23 @@ describe("callerOf", () => {
     });
   });
 
+  it("scopes callers: org for manage, internal view and intake; member otherwise", () => {
+    expect(callerOf(user(["project:all"])).scope).toBe("org");
+    expect(callerOf(user([PERMISSIONS.manage])).scope).toBe("org");
+    expect(callerOf(user(MEMBER)).scope).toBe("org");
+    expect(callerOf(user([PERMISSIONS.view, PERMISSIONS.intakeManage])).scope).toBe("org");
+    expect(callerOf(user(CLIENT)).scope).toBe("member");
+    expect(callerOf(user([PERMISSIONS.view, PERMISSIONS.intakeApprove])).scope).toBe("member");
+    expect(callerOf(user([])).scope).toBe("member");
+  });
+
+  it("keeps Marketing from seeing internal items", () => {
+    expect(callerOf(user([PERMISSIONS.view, PERMISSIONS.intakeManage]))).toMatchObject({
+      canManage: false,
+      canSeeInternal: false,
+    });
+  });
+
   it("resolves the display name from name, preferred_username, then id", () => {
     expect(callerOf(user([], { claims: { name: "Budi", preferred_username: "b" } })).userName).toBe(
       "Budi"
@@ -72,6 +89,9 @@ describe("roleLabelOf", () => {
     expect(roleLabelOf(["project:all"])).toBe("Project Manager");
     expect(roleLabelOf([PERMISSIONS.manage, PERMISSIONS.milestoneApprove])).toBe("Project Manager");
     expect(roleLabelOf(MEMBER)).toBe("Tim");
+    expect(roleLabelOf([PERMISSIONS.view, PERMISSIONS.intakeManage])).toBe("Marketing");
+    expect(roleLabelOf([PERMISSIONS.internalView, PERMISSIONS.intakeManage])).toBe("Tim");
+    expect(roleLabelOf([PERMISSIONS.intakeManage, PERMISSIONS.milestoneApprove])).toBe("Marketing");
     expect(roleLabelOf(CLIENT)).toBe("Klien");
     expect(roleLabelOf([PERMISSIONS.view])).toBe("Anggota");
     expect(roleLabelOf([])).toBe("Anggota");

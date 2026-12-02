@@ -1,8 +1,16 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
 import type { FastifyInstance } from "fastify";
 import { createTestDb } from "../../../__tests__/db.js";
-import { bearer, ORG_B, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
+import {
+  addMember,
+  bearer,
+  ORG_B,
+  startTestIssuer,
+  testEnv,
+  tokenFor,
+} from "../../../__tests__/helpers.js";
 import { buildApp, type Presigner } from "../../../app.js";
+import type { Db } from "../../../db/client.js";
 
 const KNOWN = new Set(["uploads/u1/a.pdf", "uploads/u1/b.pdf", "uploads/u3/c.pdf"]);
 const downloads: { key: string; filename: string }[] = [];
@@ -22,6 +30,8 @@ let client: string;
 let client2: string;
 let otherOrg: string;
 
+let db: Db;
+
 beforeAll(async () => {
   issuer = await startTestIssuer();
   pm = await tokenFor(issuer, ["project:all"], { sub: "pm-1", name: "Rina PM" });
@@ -35,6 +45,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   downloads.length = 0;
   const test = await createTestDb();
+  db = test.db;
   app = await buildApp({
     env: testEnv(issuer.issuer()),
     db: test.db,
@@ -53,7 +64,10 @@ const call = (
 ) => app.inject({ method, url, headers: bearer(token), payload });
 
 async function makeProject(code = "PRJ-1"): Promise<string> {
-  return (await call(pm, "POST", "/v1/projects", { code, name: code })).json().data.id;
+  const id = (await call(pm, "POST", "/v1/projects", { code, name: code })).json().data.id;
+  await addMember(db, id, "c-1");
+  await addMember(db, id, "c-2");
+  return id;
 }
 const commit = (token: string, p: string, extra: Record<string, unknown> = {}) =>
   call(token, "POST", `/v1/projects/${p}/attachments`, {

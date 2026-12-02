@@ -2,6 +2,7 @@ import { and, count, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type { PgSelect } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/client.js";
 import { type ActivityRow, activities, projects, projectViews } from "../../db/schema/index.js";
+import { type ScopeCaller, visibleProjects } from "../projects/scope.js";
 
 const noteActivity = (orgId: string, projectId: string, noteId: string) =>
   and(
@@ -16,12 +17,8 @@ const noteActivity = (orgId: string, projectId: string, noteId: string) =>
  * (a `project_views` row exists), activity newer than that, not by the viewer, in a live project,
  * and internal rows only when the viewer may see them. No row means a first visit: 0.
  */
-function unseenBase<T extends PgSelect>(
-  q: T,
-  orgId: string,
-  userId: string,
-  includeInternal: boolean
-) {
+function unseenBase<T extends PgSelect>(q: T, caller: ScopeCaller, includeInternal: boolean) {
+  const { orgId, userId } = caller;
   return q
     .innerJoin(
       projectViews,
@@ -36,6 +33,7 @@ function unseenBase<T extends PgSelect>(
       and(
         eq(activities.orgId, orgId),
         isNull(projects.archivedAt),
+        visibleProjects(caller, activities.projectId),
         gt(activities.createdAt, projectViews.lastSeenAt),
         ne(activities.actorId, userId),
         includeInternal ? undefined : eq(activities.isInternal, false)
@@ -129,11 +127,18 @@ export function createActivitiesRepository(db: Db) {
         });
     },
 
-    async markAllSeen(orgId: string, userId: string): Promise<void> {
+    async markAllSeen(caller: ScopeCaller): Promise<void> {
+      const { orgId, userId } = caller;
       const rows = await db
         .select({ id: projects.id })
         .from(projects)
-        .where(and(eq(projects.orgId, orgId), isNull(projects.archivedAt)));
+        .where(
+          and(
+            eq(projects.orgId, orgId),
+            isNull(projects.archivedAt),
+            visibleProjects(caller, projects.id)
+          )
+        );
       if (rows.length === 0) return;
       const now = new Date();
       await db
@@ -147,8 +152,7 @@ export function createActivitiesRepository(db: Db) {
 
     /** Unseen rows (newest first, capped) plus the full count from the same predicate. */
     async unseenItems(
-      orgId: string,
-      userId: string,
+      caller: ScopeCaller,
       includeInternal: boolean,
       limit: number
     ): Promise<{ rows: UnseenRow[]; total: number }> {
@@ -167,26 +171,23 @@ export function createActivitiesRepository(db: Db) {
           })
           .from(activities)
           .$dynamic(),
-        orgId,
-        userId,
+        caller,
         includeInternal
       )
         .orderBy(desc(activities.createdAt), desc(activities.id))
         .limit(limit);
-      const counts = await this.unseenCounts(orgId, userId, includeInternal);
+      const counts = await this.unseenCounts(caller, includeInternal);
       return { rows, total: counts.reduce((n, c) => n + c.count, 0) };
     },
 
     /** Per-project counts of the unseen predicate (see `unseenBase`). */
     async unseenCounts(
-      orgId: string,
-      userId: string,
+      caller: ScopeCaller,
       includeInternal: boolean
     ): Promise<{ projectId: string; count: number }[]> {
       const rows = await unseenBase(
         db.select({ projectId: activities.projectId, n: count() }).from(activities).$dynamic(),
-        orgId,
-        userId,
+        caller,
         includeInternal
       ).groupBy(activities.projectId);
       return rows.map((r) => ({ projectId: r.projectId, count: r.n }));

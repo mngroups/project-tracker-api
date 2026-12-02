@@ -28,7 +28,7 @@ export function createAttachmentsService(
   const notFound = () => new AppError(404, MESSAGES.notFound);
 
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
-    if (!(await projects.findProject(caller.orgId, projectId))) throw notFound();
+    if (!(await projects.findProject(caller, projectId))) throw notFound();
   }
 
   /** Internal files do not exist for callers who may not see them. */

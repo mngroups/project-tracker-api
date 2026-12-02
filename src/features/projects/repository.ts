@@ -3,11 +3,14 @@ import type { Db } from "../../db/client.js";
 import {
   type MilestoneRow,
   milestones,
+  type ProjectMemberRow,
   type ProjectRow,
+  projectMembers,
   projects,
   type TaskRow,
   tasks,
 } from "../../db/schema/index.js";
+import { type ScopeCaller, visibleProjects } from "./scope.js";
 import type { TemplateMilestone } from "./templates.js";
 
 /** Escapes LIKE wildcards so user input matches literally (Postgres' default escape is `\`). */
@@ -24,7 +27,7 @@ export function isUniqueViolation(err: unknown): boolean {
   return false;
 }
 
-export type Scope = { orgId: string; canSeeInternal: boolean };
+export type Scope = ScopeCaller;
 export type ProjectWithCounts = ProjectRow & {
   taskTotal: number;
   taskDone: number;
@@ -38,12 +41,22 @@ const num = (e: SQL) => e.mapWith(Number);
 /** Queries only: no business rules, no HTTP. Every query filters by `org_id`. */
 export function createProjectsRepository(db: Db) {
   return {
-    /** Archived projects count as missing. */
-    async findProject(orgId: string, id: string): Promise<ProjectRow | null> {
+    /**
+     * Archived projects, and projects a member-scope caller does not belong to, count as
+     * missing. Every nested feature resolves its project through this, so it inherits the scope.
+     */
+    async findProject(caller: Scope, id: string): Promise<ProjectRow | null> {
       const [row] = await db
         .select()
         .from(projects)
-        .where(and(eq(projects.orgId, orgId), eq(projects.id, id), isNull(projects.archivedAt)))
+        .where(
+          and(
+            eq(projects.orgId, caller.orgId),
+            eq(projects.id, id),
+            isNull(projects.archivedAt),
+            visibleProjects(caller, projects.id)
+          )
+        )
         .limit(1);
       return row ?? null;
     },
@@ -56,6 +69,7 @@ export function createProjectsRepository(db: Db) {
       const where = and(
         eq(projects.orgId, scope.orgId),
         isNull(projects.archivedAt),
+        visibleProjects(scope, projects.id),
         p.status ? sql`${projects.status} = ${p.status}` : undefined,
         p.health ? sql`${projects.health} = ${p.health}` : undefined,
         p.search
@@ -116,7 +130,7 @@ export function createProjectsRepository(db: Db) {
       };
     },
 
-    async summary(orgId: string) {
+    async summary(caller: Scope) {
       const open = sql`${projects.status} not in ('completed', 'cancelled')`;
       const [row] = await db
         .select({
@@ -132,7 +146,13 @@ export function createProjectsRepository(db: Db) {
           ),
         })
         .from(projects)
-        .where(and(eq(projects.orgId, orgId), isNull(projects.archivedAt)));
+        .where(
+          and(
+            eq(projects.orgId, caller.orgId),
+            isNull(projects.archivedAt),
+            visibleProjects(caller, projects.id)
+          )
+        );
       return row as NonNullable<typeof row>;
     },
 
@@ -156,6 +176,47 @@ export function createProjectsRepository(db: Db) {
           )
         )
         .orderBy(asc(tasks.position), asc(tasks.id));
+    },
+
+    async listMembers(orgId: string, projectId: string): Promise<ProjectMemberRow[]> {
+      return db
+        .select()
+        .from(projectMembers)
+        .where(and(eq(projectMembers.orgId, orgId), eq(projectMembers.projectId, projectId)))
+        .orderBy(asc(projectMembers.createdAt), asc(projectMembers.id));
+    },
+
+    /** Idempotent: adding an existing member changes nothing. */
+    async addMember(
+      orgId: string,
+      projectId: string,
+      m: { userId: string; name: string; email: string; addedBy: string }
+    ): Promise<void> {
+      await db
+        .insert(projectMembers)
+        .values({
+          orgId,
+          projectId,
+          userId: m.userId,
+          userName: m.name,
+          userEmail: m.email,
+          addedBy: m.addedBy,
+        })
+        .onConflictDoNothing({ target: [projectMembers.projectId, projectMembers.userId] });
+    },
+
+    async removeMember(orgId: string, projectId: string, userId: string): Promise<boolean> {
+      const rows = await db
+        .delete(projectMembers)
+        .where(
+          and(
+            eq(projectMembers.orgId, orgId),
+            eq(projectMembers.projectId, projectId),
+            eq(projectMembers.userId, userId)
+          )
+        )
+        .returning({ id: projectMembers.id });
+      return rows.length > 0;
     },
 
     /** The project plus its template milestones and tasks, all or nothing. */

@@ -29,6 +29,13 @@
       "when": 1796200224484,
       "tag": "0003_flowery_gideon",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796204243496,
+      "tag": "0004_strong_master_mold",
+      "breakpoints": true
     }
   ]
 }

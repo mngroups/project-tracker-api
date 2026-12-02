@@ -12,8 +12,8 @@ export function createNotificationsService(repo: ActivitiesRepository, home: Hom
   return {
     async list(caller: Caller, limit: number, canApprove: boolean): Promise<Notifications> {
       const [{ rows, total }, awaiting] = await Promise.all([
-        repo.unseenItems(caller.orgId, caller.userId, caller.canSeeInternal, limit),
-        canApprove ? home.awaiting(caller.orgId) : Promise.resolve([]),
+        repo.unseenItems(caller, caller.canSeeInternal, limit),
+        canApprove ? home.awaiting(caller) : Promise.resolve([]),
       ]);
       return {
         awaiting: awaiting.map((a) => ({
