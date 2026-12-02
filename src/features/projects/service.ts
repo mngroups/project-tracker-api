@@ -1,6 +1,7 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { MilestoneRow, ProjectRow, TaskRow } from "../../db/schema/index.js";
+import { type AuthProvisioner, ProvisioningError } from "../../integrations/auth-provisioning.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import { isOverdue, progressOf } from "./progress.js";
 import {
@@ -9,8 +10,10 @@ import {
   type ProjectWithCounts,
 } from "./repository.js";
 import type {
+  AddMemberBody,
   CreateBody,
   ListQuery,
+  MemberGrant,
   MemberItem,
   MilestoneItem,
   Project,
@@ -26,6 +29,7 @@ export const MESSAGES = {
   notFound: "Data tidak ditemukan",
   duplicateCode: "Kode project sudah dipakai",
   dateOrder: "Tanggal target tidak boleh sebelum tanggal mulai",
+  provisioningFailed: "Gagal membuat akun klien, coba lagi",
 } as const;
 
 type Counts = Pick<
@@ -86,7 +90,11 @@ export const toMilestone = (m: MilestoneRow, tasks: TaskRow[]): MilestoneItem =>
 });
 
 /** Business logic: no Fastify, no SQL. */
-export function createProjectsService(repo: ProjectsRepository, activity: ActivityRecorder) {
+export function createProjectsService(
+  repo: ProjectsRepository,
+  activity: ActivityRecorder,
+  provisioner: AuthProvisioner
+) {
   async function detail(caller: Caller, row: ProjectRow): Promise<Project> {
     const [ms, ts] = await Promise.all([
       repo.milestonesOf(caller.orgId, row.id),
@@ -181,6 +189,37 @@ export function createProjectsService(repo: ProjectsRepository, activity: Activi
         email: m.userEmail,
         added_at: m.createdAt.toISOString(),
       }));
+    },
+
+    /**
+     * Gives a client a login (created when new) and access to this project. The project is
+     * resolved through the caller's scope first: `project_members` has no org-consistency FK,
+     * so nothing may be provisioned or inserted for a project the caller cannot see.
+     */
+    async addMember(caller: Caller, id: string, body: AddMemberBody): Promise<MemberGrant> {
+      await mustFind(caller, id);
+      let user: Awaited<ReturnType<AuthProvisioner["provisionClient"]>>;
+      try {
+        user = await provisioner.provisionClient({
+          orgId: caller.orgId,
+          email: body.email,
+          name: body.name,
+        });
+      } catch (err) {
+        if (err instanceof ProvisioningError) {
+          throw new AppError(502, MESSAGES.provisioningFailed, {
+            data: { reason: err.reason ?? "unknown" },
+          });
+        }
+        throw err;
+      }
+      await repo.addMember(caller.orgId, id, {
+        userId: user.user_id,
+        name: user.name,
+        email: user.email,
+        addedBy: caller.userId,
+      });
+      return user;
     },
 
     async removeMember(caller: Caller, id: string, userId: string): Promise<null> {

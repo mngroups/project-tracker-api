@@ -4,9 +4,11 @@ import { z } from "zod";
 import { callerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
+  addMemberBodySchema,
   createBodySchema,
   idParamsSchema,
   listQuerySchema,
+  memberGrantSchema,
   memberListSchema,
   memberParamsSchema,
   projectListSchema,
@@ -79,6 +81,23 @@ export const projectRoutes: FastifyPluginAsyncZod<{ service: ProjectsService }> 
     },
     async (request, reply) => {
       reply.ok(await service.listMembers(callerOf(request.user), request.params.id));
+    }
+  );
+
+  app.post(
+    "/v1/projects/:id/members",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: {
+        params: idParamsSchema,
+        body: addMemberBodySchema,
+        response: { 200: envelopeSchema(memberGrantSchema) },
+      },
+    },
+    async (request, reply) => {
+      // A temporary password must never sit in a shared cache.
+      reply.header("cache-control", "no-store");
+      reply.ok(await service.addMember(callerOf(request.user), request.params.id, request.body));
     }
   );
 

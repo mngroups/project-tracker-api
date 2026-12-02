@@ -18,6 +18,20 @@ export const memberSchema = z.object({
 });
 export const memberListSchema = z.array(memberSchema);
 export const memberParamsSchema = z.object({ id: z.uuid(), userId: z.string().min(1).max(200) });
+export const addMemberBodySchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  name: z.string().trim().min(1).max(100),
+});
+/** What the PM sees after adding a client; the password is shown once, never stored. */
+export const memberGrantSchema = z.object({
+  user_id: z.string(),
+  email: z.string(),
+  name: z.string(),
+  created: z.boolean(),
+  temporary_password: z.string().optional(),
+});
+export type AddMemberBody = z.infer<typeof addMemberBodySchema>;
+export type MemberGrant = z.infer<typeof memberGrantSchema>;
 export type MemberItem = z.infer<typeof memberSchema>;
 
 export const taskSchema = z.object({

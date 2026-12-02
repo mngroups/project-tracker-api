@@ -56,6 +56,7 @@ import { generateWeeklyUpdates, previousMonday } from "./features/updates/genera
 import { createUpdatesRepository } from "./features/updates/repository.js";
 import { updateRoutes } from "./features/updates/routes.js";
 import { createUpdatesService } from "./features/updates/service.js";
+import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -69,15 +70,20 @@ export type BuildAppOptions = {
   db: Db;
   closeDb?: () => Promise<void>;
   presigner?: Presigner;
+  /** Creates client accounts in the central auth service; tests inject a fake. */
+  provisioner?: AuthProvisioner;
+  /** Presigner whose keys start with `keyPrefix`; intake uploads use it. Tests inject a fake. */
+  presignerFor?: (keyPrefix: string) => Presigner;
 };
 
-function presignerFromEnv(env: Env): Presigner {
+function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
   const { S3_ACCESS_KEY_ID: accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey } = env;
   return createPresigner({
     bucket: env.S3_BUCKET,
     region: env.S3_REGION,
     endpoint: env.S3_ENDPOINT,
     forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    keyPrefix,
     // Without static keys the AWS SDK credential chain applies (IAM role, env, profile).
     credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
   });
@@ -176,7 +182,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     service: createNotificationsService(activitiesRepo, createHomeRepository(opts.db)),
   });
   const milestonesRepo = createMilestonesRepository(opts.db);
-  await app.register(projectRoutes, { service: createProjectsService(projectsRepo, activity) });
+  const provisioner =
+    opts.provisioner ??
+    createAuthProvisioner({
+      issuer: env.AUTH_ISSUER,
+      clientId: env.AUTH_SERVICE_CLIENT_ID ?? env.AUTH_CLIENT_ID,
+      clientSecret: env.AUTH_SERVICE_CLIENT_SECRET ?? env.AUTH_CLIENT_SECRET,
+      adminBaseUrl: env.AUTH_ADMIN_BASE_URL,
+      roleName: env.CLIENT_ROLE_NAME,
+    });
+  await app.register(projectRoutes, {
+    service: createProjectsService(projectsRepo, activity, provisioner),
+  });
   await app.register(milestoneRoutes, {
     service: createMilestonesService(milestonesRepo, projectsRepo, activity),
   });

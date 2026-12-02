@@ -78,3 +78,26 @@ export async function addMember(
     addedBy: "test",
   });
 }
+
+/** A provisioner stand-in: records calls, answers deterministically, can be told to fail. */
+export function fakeProvisioner() {
+  const calls: { orgId: string; email: string; name: string }[] = [];
+  const state: { fail: import("../integrations/auth-provisioning.js").ProvisioningError | null } = {
+    fail: null,
+  };
+  return {
+    calls,
+    state,
+    provisionClient: async (input: { orgId: string; email: string; name: string }) => {
+      calls.push(input);
+      if (state.fail) throw state.fail;
+      return {
+        user_id: `u-${input.email}`,
+        email: input.email,
+        name: input.name,
+        created: true,
+        temporary_password: "Sementara-1234",
+      };
+    },
+  };
+}

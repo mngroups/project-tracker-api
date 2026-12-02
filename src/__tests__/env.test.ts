@@ -24,6 +24,7 @@ describe("loadEnv", () => {
       DB_POOL_MAX: 10,
       AUTH_REDIRECT_URIS: [],
       CORS_ORIGINS: [],
+      CLIENT_ROLE_NAME: "Client",
       RATE_LIMIT_MAX: 300,
       LOGIN_RATE_LIMIT_MAX: 10,
       TRUST_PROXY: false,
