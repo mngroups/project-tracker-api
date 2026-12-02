@@ -81,6 +81,8 @@ export const projectListItemSchema = z.object({
 export const projectSchema = projectListItemSchema.extend({
   description: z.string(),
   completed_at: timestamp.nullable(),
+  /** The Discovery this project came from; null for clients (staff only). */
+  intake_id: z.string().nullable(),
   milestones: z.array(milestoneSchema),
 });
 

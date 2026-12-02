@@ -5,6 +5,9 @@ import type { IntakeAttachmentRow } from "../../db/schema/index.js";
 import { type AuthProvisioner, ProvisioningError } from "../../integrations/auth-provisioning.js";
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
 import { findTemplate } from "../projects/templates.js";
+import type { Answers } from "./forms/answers.js";
+import { formFor, promote, serializeForm, suggestedTemplate } from "./forms/index.js";
+import { type FormSpec, OTHER_VALUE, otherKey } from "./forms/spec.js";
 import type { IntakeListRow, IntakesRepository } from "./repository.js";
 import type {
   ApproveBody,
@@ -38,7 +41,7 @@ const summary = (r: IntakeListRow): IntakeSummary => ({
   contact_name: r.contactName,
   contact_email: r.contactEmail,
   project_title: r.projectTitle,
-  project_type: r.projectType,
+  services: r.services,
   link_kind: r.linkKind,
   link_label: r.linkLabel,
   files_count: r.filesCount,
@@ -47,39 +50,59 @@ const summary = (r: IntakeListRow): IntakeSummary => ({
   project_id: r.projectId,
 });
 
-const BUDGET_LABELS: Record<string, string> = {
-  lt_50jt: "Kurang dari Rp 50 juta",
-  "50_150jt": "Rp 50 - 150 juta",
-  "150_500jt": "Rp 150 - 500 juta",
-  gt_500jt: "Lebih dari Rp 500 juta",
-  belum_tahu: "Belum tahu",
-};
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+/** The chosen options of a single/multi question as labels, plus the "Lainnya" text. */
+function choiceLabels(spec: FormSpec, id: string, a: Answers): string[] {
+  const q = spec.steps.flatMap((s) => s.questions).find((x) => x.id === id);
+  const raw = a[id];
+  const picks = Array.isArray(raw) ? raw.map(str) : str(raw) ? [str(raw)] : [];
+  return picks.map((p) =>
+    p === OTHER_VALUE
+      ? str(a[otherKey(id)]) || "Lainnya"
+      : (q?.options?.find((o) => o.value === p)?.label ?? p)
+  );
+}
 
 /**
- * The project description (max 2000 characters, the projects column) is a digest of what the
- * client asked for. When it does not fit, it is cut with an ellipsis: the full text stays on the
- * intake.
+ * The project description (max 2000 characters, the projects column): "Ringkasan Discovery",
+ * a digest of what the client asked for. When it does not fit, it is cut with an ellipsis: the
+ * full answers stay on the intake.
  */
-export function buildDescription(i: {
-  goals: string;
-  scope: string;
-  targetUsers: string;
-  references: string;
-  budgetRange: string | null;
-  targetDate: string | null;
-}): string {
-  const parts: [string, string | null][] = [
-    ["Tujuan", i.goals],
-    ["Ruang lingkup", i.scope],
-    ["Pengguna sasaran", i.targetUsers],
-    ["Referensi", i.references],
-    ["Perkiraan anggaran", i.budgetRange ? (BUDGET_LABELS[i.budgetRange] ?? i.budgetRange) : null],
-    ["Target selesai", i.targetDate],
+export function buildDescription(spec: FormSpec, a: Answers): string {
+  const service = (id: string) => {
+    const level = (a.service_priority as Record<string, string> | undefined)?.[id];
+    const label = choiceLabels(spec, "services", {
+      services: [id],
+      services_other: a.services_other,
+    })[0];
+    return `- ${label}${level ? ` (${level === "wajib" ? "Wajib" : "Pelengkap"})` : ""}`;
+  };
+  const launch = a.target_launch as { flexible?: boolean; date?: string } | undefined;
+  const services = Array.isArray(a.services) ? a.services.map(str) : [];
+  const metrics = [...choiceLabels(spec, "success_metrics", a), str(a.success_target)].filter(
+    Boolean
+  );
+  const audience = [str(a.audience_traits), str(a.audience_age), str(a.audience_location)].filter(
+    Boolean
+  );
+  const parts: [string, string][] = [
+    [
+      "Tujuan",
+      [choiceLabels(spec, "main_goals", a).join(", "), str(a.vision)].filter(Boolean).join("\n"),
+    ],
+    ["Ukuran keberhasilan", metrics.join(", ")],
+    ["Layanan", services.map(service).join("\n")],
+    ["Target audiens", audience.join("\n")],
+    ["Anggaran", choiceLabels(spec, "budget", a).join(", ")],
+    ["Target peluncuran", launch ? (launch.flexible ? "Fleksibel" : str(launch.date)) : ""],
   ];
-  const text = parts
-    .filter(([, v]) => v?.trim())
-    .map(([h, v]) => `${h}:\n${v?.trim()}`)
+  const body = parts
+    .filter(([, v]) => v.trim())
+    .map(([h, v]) => `${h}:\n${v.trim()}`)
     .join("\n\n");
+  if (!body) return "";
+  const text = `Ringkasan Discovery\n\n${body}`;
   return text.length <= DESCRIPTION_MAX ? text : `${text.slice(0, DESCRIPTION_MAX - 1)}…`;
 }
 
@@ -117,15 +140,11 @@ export function createIntakesService(
       const files = await repo.filesOf(caller.orgId, id);
       return {
         ...summary(r),
-        company_name: r.companyName,
         contact_phone: r.contactPhone,
-        contact_title: r.contactTitle,
-        goals: r.goals,
-        scope: r.scope,
-        target_users: r.targetUsers,
-        target_date: r.targetDate,
-        budget_range: r.budgetRange,
-        references: r.references,
+        form_version: r.formVersion,
+        form: serializeForm(formFor(r.formVersion)),
+        answers: r.answers,
+        suggested_template_id: suggestedTemplate(r.services),
         reject_reason: r.rejectReason,
         decided_by_name: r.decidedByName,
         decided_at: iso(r.decidedAt),
@@ -181,15 +200,17 @@ export function createIntakesService(
           throw err;
         }
       }
+      // The prefill lives in `answers` too, so the first autosave does not wipe it.
+      const answers: Answers = {
+        ...(body.company_name && { business_name: body.company_name }),
+        ...(body.contact_name && { contact_name: body.contact_name }),
+        ...(body.contact_email && { email: body.contact_email }),
+      };
       const { link, intake, token } = await repo.createInvite(
         caller.orgId,
         caller.userId,
         body.label,
-        {
-          ...(body.company_name && { companyName: body.company_name }),
-          ...(body.contact_name && { contactName: body.contact_name }),
-          ...(body.contact_email && { contactEmail: body.contact_email }),
-        }
+        { answers, ...promote(answers) }
       );
       return { id: link.id, kind: "invite", token, intake_id: intake.id };
     },
@@ -222,7 +243,8 @@ export function createIntakesService(
             orgId: caller.orgId,
             code: body.code,
             name: body.name,
-            description: buildDescription(intake),
+            description: buildDescription(formFor(intake.formVersion), intake.answers),
+            intakeId: id,
             pmName: body.pm_name ?? null,
             pmEmail: body.pm_email ?? null,
             pmPhone: body.pm_phone ?? null,

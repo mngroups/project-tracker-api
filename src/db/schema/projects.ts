@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -12,6 +13,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { intakes } from "./intakes.js";
 
 export const PROJECT_STATUSES = [
   "planning",
@@ -47,6 +49,8 @@ export const projects = pgTable(
     code: varchar("code", { length: 20 }).notNull(),
     name: varchar("name", { length: 150 }).notNull(),
     description: varchar("description", { length: 2000 }).notNull().default(""),
+    /** The Discovery this project came from, if any. */
+    intakeId: uuid("intake_id").references((): AnyPgColumn => intakes.id, { onDelete: "set null" }),
     pmName: varchar("pm_name", { length: 100 }),
     /** How a client reaches the PM: shown as "Hubungi PM" on the project. */
     pmEmail: varchar("pm_email", { length: 254 }),

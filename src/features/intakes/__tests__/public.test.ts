@@ -15,9 +15,12 @@ import {
 import { buildApp, type Presigner, redactIntakeUrl } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { intakeAttachments, intakeLinks, intakes } from "../../../db/schema/index.js";
+import { DISCOVERY_V1 } from "../forms/discovery-v1.js";
+import { allQuestions } from "../forms/spec.js";
 import { publicIntakeRoutes } from "../public-routes.js";
 import type { PublicIntakeService } from "../public-service.js";
 import { hashToken } from "../repository.js";
+import { submitBody } from "./fixtures.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
@@ -25,6 +28,9 @@ let db: Db;
 let pm: string;
 let pmB: string;
 const presignerFor = fakePresignerFor();
+const REQUIRED = allQuestions(DISCOVERY_V1)
+  .filter((q) => q.required)
+  .map((q) => q.id);
 
 beforeAll(async () => {
   issuer = await startTestIssuer();
@@ -65,16 +71,7 @@ const anon = (method: "GET" | "PUT" | "POST", url: string, payload?: object) =>
     },
   });
 
-const FULL = {
-  company_name: "PT Maju",
-  contact_name: "Pak Budi",
-  contact_email: "Budi@Maju.ID",
-  contact_phone: "08123456789",
-  project_title: "Portal Pelanggan",
-  project_type: "website",
-  goals: "Pelanggan bisa memantau pesanan",
-  scope: "Login, daftar pesanan, unduh faktur",
-};
+const FULL = submitBody();
 
 async function invite(extra: object = {}, token = pm) {
   const res = await manage(token, "POST", "/v1/intake-links", {
@@ -95,7 +92,7 @@ describe("token handling", () => {
   it("answers 404 for an unknown token and 410 for a revoked one, on every route", async () => {
     const calls: ["GET" | "PUT" | "POST", string, object?][] = [
       ["GET", "/v1/intake/nope"],
-      ["PUT", "/v1/intake/nope", {}],
+      ["PUT", "/v1/intake/nope", { answers: {} }],
       ["POST", "/v1/intake/nope/submit", FULL],
       [
         "POST",
@@ -138,97 +135,209 @@ describe("token handling", () => {
     expect(JSON.stringify(body)).not.toContain(ORG_B);
     expect(body.label).toBe("B");
     // Submitting through B's token lands in org B.
-    await anon("PUT", `/v1/intake/${b.token}`, { company_name: "B Corp" });
+    await anon("PUT", `/v1/intake/${b.token}`, { answers: { business_name: "B Corp" } });
     const rows = await db.select().from(intakes);
     expect(rows.find((r) => r.companyName === "B Corp")?.orgId).toBe(ORG_B);
   });
 });
 
 describe("invite link", () => {
-  it("GET returns the prefilled draft, templates and no org data", async () => {
+  it("GET returns the form spec, the prefilled answers and no org data", async () => {
     const link = await invite({ company_name: "PT Maju", contact_email: "A@B.ID" });
     const res = await anon("GET", `/v1/intake/${link.token}`);
     expect(res.headers["cache-control"]).toBe("no-store");
     const d = res.json().data;
-    expect(d).toMatchObject({ kind: "invite", label: "Budi", status: "draft", files: [] });
-    expect(d.intake).toMatchObject({ company_name: "PT Maju", contact_email: "a@b.id", goals: "" });
-    expect(d.templates.map((t: { id: string }) => t.id)).toContain("website");
-    expect(Object.keys(d.templates[0]).sort()).toEqual(["id", "name"]);
+    expect(d).toMatchObject({
+      kind: "invite",
+      label: "Budi",
+      status: "draft",
+      files: [],
+      form_version: "discovery-v1",
+      answers: { business_name: "PT Maju", email: "a@b.id" },
+    });
+    expect(d.templates).toBeUndefined();
+    expect(d.form.id).toBe("discovery-v1");
+    expect(d.form.steps).toHaveLength(6);
+    const qs = d.form.steps.flatMap((s: { questions: { id: string }[] }) => s.questions);
+    const svc = qs.find((q: { id: string }) => q.id === "services");
+    expect(svc).toMatchObject({ type: "multi", required: true, allow_other: true });
+    expect(qs.find((q: { id: string }) => q.id === "web_platform").show_if).toEqual({
+      question: "services",
+      values: ["website", "mobile_app"],
+    });
+    expect(qs.find((q: { id: string }) => q.id === "service_priority").priority_of).toBe(
+      "services"
+    );
   });
 
-  it("saves a draft partially, then submits once; later PUT and submit give 409", async () => {
+  it("round-trips a draft: keys merge, unknown keys are dropped, promoted columns follow", async () => {
     const { token } = await invite();
     const put = await anon("PUT", `/v1/intake/${token}`, {
-      company_name: "PT Maju",
-      goals: "Tujuan",
+      answers: { business_name: "PT Maju", vision: "Tujuan", services: ["website"], hack: "x" },
     });
     expect(put.statusCode).toBe(200);
-    expect(put.json().data.intake).toMatchObject({
-      company_name: "PT Maju",
-      goals: "Tujuan",
-      scope: "",
+    expect(put.json().data.answers).toEqual({
+      business_name: "PT Maju",
+      vision: "Tujuan",
+      services: ["website"],
     });
     await anon("PUT", `/v1/intake/${token}`, {
-      scope: "Lingkup",
-      budget_range: "lt_50jt",
-      target_date: "2027-01-31",
+      answers: {
+        vision: "Tujuan baru",
+        email: "Budi@Maju.ID",
+        whatsapp: "0812",
+        services: ["interior", "lainnya"],
+        services_other: "Foto",
+      },
     });
-    const got = (await anon("GET", `/v1/intake/${token}`)).json().data.intake;
-    expect(got).toMatchObject({
-      company_name: "PT Maju",
-      scope: "Lingkup",
-      budget_range: "lt_50jt",
-      target_date: "2027-01-31",
+    const got = (await anon("GET", `/v1/intake/${token}`)).json().data;
+    expect(got.answers).toMatchObject({
+      business_name: "PT Maju",
+      vision: "Tujuan baru",
+      email: "budi@maju.id",
     });
+    const row = (await db.select().from(intakes))[0];
+    expect(row).toMatchObject({
+      companyName: "PT Maju",
+      contactEmail: "budi@maju.id",
+      contactPhone: "0812",
+      projectTitle: "Interior – PT Maju",
+      services: ["interior", "lainnya"],
+      status: "draft",
+    });
+    // "Lainnya" first becomes the title; an empty business name leaves just the service.
+    await anon("PUT", `/v1/intake/${token}`, {
+      answers: { services: ["lainnya"], business_name: "" },
+    });
+    expect((await db.select().from(intakes))[0]?.projectTitle).toBe("Foto");
+    await anon("PUT", `/v1/intake/${token}`, {
+      answers: { services: ["lainnya"], services_other: "" },
+    });
+    expect((await db.select().from(intakes))[0]?.projectTitle).toBe("Lainnya");
+    await anon("PUT", `/v1/intake/${token}`, { answers: { services: [] } });
+    expect((await db.select().from(intakes))[0]?.projectTitle).toBe("");
+  });
 
+  it("submits once; later PUT and submit give 409", async () => {
+    const { token } = await invite();
+    await anon("PUT", `/v1/intake/${token}`, { answers: { business_name: "Draf" } });
     const sub = await anon("POST", `/v1/intake/${token}/submit`, FULL);
     expect(sub.statusCode).toBe(200);
     expect(sub.json().data.status).toBe("submitted");
     const stored = (await db.select().from(intakes))[0];
-    expect(stored).toMatchObject({ status: "submitted", contactEmail: "budi@maju.id" });
+    expect(stored).toMatchObject({
+      status: "submitted",
+      companyName: "PT Maju",
+      contactEmail: "budi@maju.id",
+      contactPhone: "08123456789",
+      projectTitle: "Website – PT Maju",
+      services: ["website"],
+      formVersion: "discovery-v1",
+    });
+    expect(stored?.answers).toEqual(FULL.answers);
     expect(stored?.submittedAt).toBeInstanceOf(Date);
 
     const again = await anon("POST", `/v1/intake/${token}/submit`, FULL);
     expect(again.statusCode).toBe(409);
     expect(again.json().message).toBe("Formulir sudah dikirim");
-    const late = await anon("PUT", `/v1/intake/${token}`, { goals: "ubah" });
+    const late = await anon("PUT", `/v1/intake/${token}`, { answers: { vision: "ubah" } });
     expect(late.statusCode).toBe(409);
     expect((await anon("GET", `/v1/intake/${token}`)).json().data.status).toBe("submitted");
   });
 
   it("validates the draft and the submission", async () => {
     const { token } = await invite();
-    expect(
-      (await anon("PUT", `/v1/intake/${token}`, { contact_email: "bukan-email" })).statusCode
-    ).toBe(422);
-    expect((await anon("PUT", `/v1/intake/${token}`, { goals: "x".repeat(4001) })).statusCode).toBe(
-      422
-    );
-    expect((await anon("PUT", `/v1/intake/${token}`, { budget_range: "gratis" })).statusCode).toBe(
-      422
-    );
-    expect((await anon("PUT", `/v1/intake/${token}`, { project_type: "nope" })).statusCode).toBe(
-      422
-    );
-    expect(
-      (await anon("PUT", `/v1/intake/${token}`, { contact_email: "", project_type: "" })).statusCode
-    ).toBe(200);
+    const put = (answers: object) => anon("PUT", `/v1/intake/${token}`, { answers });
+    expect((await put({ vision: "x".repeat(2001) })).statusCode).toBe(422);
+    expect((await put({ business_name: "x".repeat(151) })).statusCode).toBe(422);
+    expect((await put({ services: "website" })).statusCode).toBe(422);
+    expect((await put({ email: "", meeting_media: "" })).statusCode).toBe(200);
+    // A draft is lenient: a half-typed email and an unknown option are accepted.
+    expect((await put({ email: "bud", meeting_media: "telepati" })).statusCode).toBe(200);
 
-    for (const field of Object.keys(FULL)) {
-      const { [field as keyof typeof FULL]: _omit, ...rest } = FULL;
-      const res = await anon("POST", `/v1/intake/${token}/submit`, rest);
-      expect(res.statusCode, field).toBe(422);
+    const submit = (answers: object) => anon("POST", `/v1/intake/${token}/submit`, { answers });
+    for (const field of Object.keys(FULL.answers)) {
+      const { [field as keyof typeof FULL.answers]: _omit, ...rest } = FULL.answers;
+      const res = await submit(rest);
+      const required = REQUIRED.includes(field);
+      expect(res.statusCode, field).toBe(required ? 422 : 200);
+      if (!required) await db.update(intakes).set({ status: "draft", submittedAt: null });
     }
-    expect(
-      (await anon("POST", `/v1/intake/${token}/submit`, { ...FULL, contact_email: "x" })).statusCode
-    ).toBe(422);
-    expect(
-      (await anon("POST", `/v1/intake/${token}/submit`, { ...FULL, goals: "   " })).statusCode
-    ).toBe(422);
-    expect(
-      (await anon("POST", `/v1/intake/${token}/submit`, { ...FULL, project_type: "x" })).statusCode
-    ).toBe(422);
+    const bad = async (patch: object) => (await submit({ ...FULL.answers, ...patch })).statusCode;
+    expect(await bad({ email: "x" })).toBe(422);
+    expect(await bad({ whatsapp: "abc" })).toBe(422);
+    expect(await bad({ vision: "   " })).toBe(422);
+    expect(await bad({ meeting_media: "telepati" })).toBe(422);
+    expect(await bad({ main_goals: ["penjualan", "gratis"] })).toBe(422);
+    expect(await bad({ main_goals: ["lainnya"] })).toBe(422);
+    expect(await bad({ services: ["website", "kapal"] })).toBe(422);
+    expect(await bad({ service_priority: {} })).toBe(422);
+    expect(await bad({ service_priority: { website: "penting" } })).toBe(422);
+    expect(await bad({ target_launch: { flexible: false } })).toBe(422);
+    expect(await bad({ target_launch: { flexible: false, date: "31-03-2027" } })).toBe(422);
+    expect(await bad({ assets: { drone: { link: "" } } })).toBe(422);
+    expect(await bad({ assets: { logo: { link: "javascript:alert(1)" } } })).toBe(422);
+    expect(await bad({ assets: { logo: { link: "not a url" } } })).toBe(422);
     expect((await db.select().from(intakes))[0]?.status).toBe("draft");
+  });
+
+  it("a hidden required question is not required; hidden answers are not stored", async () => {
+    const { token } = await invite();
+    const { web_platform: _w, ...noPlatform } = FULL.answers;
+    // Website chosen: platform is required.
+    expect(
+      (await anon("POST", `/v1/intake/${token}/submit`, { answers: noPlatform })).statusCode
+    ).toBe(422);
+    // Branding only: platform is hidden, branding_type is required instead; stale answers drop.
+    const branding = {
+      ...noPlatform,
+      services: ["branding"],
+      service_priority: { branding: "pelengkap", website: "wajib" },
+      branding_type: "refresh",
+      interior_city: "Bandung",
+      key_features: "tidak relevan",
+      assets: { logo: { link: "https://drive.example/logo" } },
+    };
+    const { branding_type: _b, ...noBranding } = branding;
+    expect(
+      (await anon("POST", `/v1/intake/${token}/submit`, { answers: noBranding })).statusCode
+    ).toBe(422);
+    expect(
+      (await anon("POST", `/v1/intake/${token}/submit`, { answers: branding })).statusCode
+    ).toBe(200);
+    const stored = (await db.select().from(intakes))[0];
+    expect(stored?.answers).toMatchObject({
+      services: ["branding"],
+      service_priority: { branding: "pelengkap" },
+      branding_type: "refresh",
+      assets: { logo: { link: "https://drive.example/logo" } },
+    });
+    expect(stored?.answers).not.toHaveProperty("interior_city");
+    expect(stored?.answers).not.toHaveProperty("key_features");
+    expect(stored?.projectTitle).toBe("Branding – PT Maju");
+  });
+
+  it("keeps the 'Lainnya' text only while Lainnya is chosen, and a flexible launch has no date", async () => {
+    const { token } = await invite();
+    const res = await anon("POST", `/v1/intake/${token}/submit`, {
+      answers: {
+        ...FULL.answers,
+        main_goals: ["penjualan"],
+        main_goals_other: "tidak dipakai",
+        success_metrics: ["lainnya"],
+        success_metrics_other: "NPS",
+        target_launch: { flexible: true, date: "2027-01-01" },
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const a = (await db.select().from(intakes))[0]?.answers;
+    expect(a).toMatchObject({
+      success_metrics: ["lainnya"],
+      success_metrics_other: "NPS",
+      target_launch: { flexible: true },
+    });
+    expect(a).not.toHaveProperty("main_goals_other");
+    expect((a as { target_launch: object }).target_launch).toEqual({ flexible: true });
   });
 
   it("drops a honeypot submission silently without storing anything", async () => {
@@ -240,18 +349,21 @@ describe("invite link", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().data.status).toBe("submitted");
     const row = (await db.select().from(intakes))[0];
-    expect(row).toMatchObject({ status: "draft", companyName: "" });
+    expect(row).toMatchObject({ status: "draft", companyName: "", answers: {} });
     // The real person can still submit afterwards.
     expect((await anon("POST", `/v1/intake/${token}/submit`, FULL)).statusCode).toBe(200);
   });
 });
 
 describe("public link", () => {
-  it("GET has no intake; PUT and files give 409", async () => {
+  it("GET has no answers; PUT and files give 409", async () => {
     const { token } = await publicLink();
     const d = (await anon("GET", `/v1/intake/${token}`)).json().data;
-    expect(d).toMatchObject({ kind: "public", intake: null, status: null, files: [] });
-    expect((await anon("PUT", `/v1/intake/${token}`, { goals: "x" })).statusCode).toBe(409);
+    expect(d).toMatchObject({ kind: "public", answers: {}, status: null, files: [] });
+    expect(d.form.steps).toHaveLength(6);
+    expect(
+      (await anon("PUT", `/v1/intake/${token}`, { answers: { vision: "x" } })).statusCode
+    ).toBe(409);
     const pre = await anon("POST", `/v1/intake/${token}/files/presign`, {
       filename: "a.pdf",
       content_type: "application/pdf",

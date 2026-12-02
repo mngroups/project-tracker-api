@@ -20,6 +20,8 @@ import {
 import type { ActivityType } from "../src/features/activities/recorder.js";
 import { addDays, forecast } from "../src/features/insights/forecast.js";
 import { utcToday } from "../src/features/insights/snapshots.js";
+import type { Answers } from "../src/features/intakes/forms/answers.js";
+import { promote } from "../src/features/intakes/forms/index.js";
 import { newToken } from "../src/features/intakes/repository.js";
 import { progressOf } from "../src/features/projects/progress.js";
 import { createProjectsRepository } from "../src/features/projects/repository.js";
@@ -517,10 +519,17 @@ export type SeededIntakes = {
   inviteToken: string;
 };
 
-const INTAKE_FIELDS = {
-  contactPhone: "081234567890",
-  targetUsers: "Karyawan dan pelanggan",
-  references: "",
+/** Complete Discovery answers; each submitted demo intake overrides a few. */
+const BASE_ANSWERS = {
+  job_title: "Manajer",
+  decision_makers: "Direktur (keputusan akhir), tim marketing (konten)",
+  meeting_days: ["selasa", "kamis"],
+  meeting_times: ["pagi"],
+  meeting_media: "google_meet",
+  how_found: "instagram",
+  audience_age: "25-45 tahun",
+  audience_location: "Jabodetabek",
+  content_owner: "kami",
 };
 
 /**
@@ -566,36 +575,68 @@ export async function seedIntakes(db: Db, orgId: string, now: Date): Promise<See
       publicLinkId = (row as { id: string }).id;
     }
 
-    const submitted = (n: number, v: Partial<typeof intakes.$inferInsert>) => ({
-      ...INTAKE_FIELDS,
-      orgId,
-      linkId: publicLinkId as string,
-      status: "submitted" as const,
-      submittedAt: ago(n),
-      createdAt: ago(n),
-      ...v,
-    });
+    const submitted = (n: number, a: Answers) => {
+      const answers = { ...BASE_ANSWERS, ...a };
+      return {
+        answers,
+        ...promote(answers),
+        orgId,
+        linkId: publicLinkId as string,
+        status: "submitted" as const,
+        submittedAt: ago(n),
+        createdAt: ago(n),
+      };
+    };
     await tx.insert(intakes).values([
       submitted(1, {
-        companyName: "PT Sinar Dunia",
-        contactName: "Dewi Lestari",
-        contactEmail: "dewi@sinardunia.example",
-        projectTitle: "Website Profil Perusahaan",
-        projectType: "website",
-        goals: "Meningkatkan kredibilitas perusahaan dan menjaring prospek baru.",
-        scope: "Lima halaman utama, formulir kontak, blog sederhana.",
-        budgetRange: "50_150jt",
+        business_name: "PT Sinar Dunia",
+        contact_name: "Dewi Lestari",
+        email: "dewi@sinardunia.example",
+        whatsapp: "081234567890",
+        about_business: "Distributor suku cadang industri dengan 12 tahun pengalaman.",
+        vision: "Menjadi pemasok tepercaya di Asia Tenggara.",
+        main_goals: ["brand_image", "penjualan"],
+        main_problem: "Calon pelanggan sulit menemukan katalog dan kredibilitas kami.",
+        success_metrics: ["leads", "traffic"],
+        success_target: "100 inquiry per bulan",
+        audience_traits: "Pembeli korporat, mengutamakan kualitas dan ketepatan pengiriman.",
+        services: ["website", "branding"],
+        service_priority: { website: "wajib", branding: "pelengkap" },
+        needs_detail: "Website profil dengan katalog, formulir kontak, dan blog sederhana.",
+        web_platform: "web",
+        key_features: "Katalog produk, formulir penawaran, blog.",
+        integrations: ["crm"],
+        branding_type: "refresh",
+        brand_personality: ["profesional", "modern"],
+        assets: { logo: { link: "https://drive.example/sinar-logo" }, photos: { link: "" } },
+        target_launch: { flexible: false, date: addDays(utcToday(now), 90) },
+        deadline_driver: "event",
+        budget: "75_150jt",
+        references: "https://contoh-industri.example, karena tampilannya bersih.",
       }),
       submitted(3, {
-        companyName: "CV Maju Bersama",
-        contactName: "Anton Wijaya",
-        contactEmail: "anton@majubersama.example",
-        projectTitle: "Sistem Pelacakan Armada",
-        projectType: "lainnya",
-        goals: "Memantau posisi dan jadwal servis kendaraan operasional.",
-        scope: "Peta langsung, riwayat perjalanan, pengingat servis.",
-        targetDate: addDays(utcToday(now), 120),
-        budgetRange: "150_500jt",
+        business_name: "CV Maju Bersama",
+        contact_name: "Anton Wijaya",
+        email: "anton@majubersama.example",
+        whatsapp: "081298765432",
+        about_business: "Jasa logistik armada dan penyewaan kendaraan operasional.",
+        vision: "Armada yang terpantau penuh dan minim downtime.",
+        main_goals: ["operasional", "lainnya"],
+        main_goals_other: "Mengurangi biaya servis tak terjadwal",
+        main_problem: "Posisi dan jadwal servis kendaraan masih dicatat manual.",
+        success_metrics: ["efisiensi"],
+        audience_traits: "Dispatcher dan pengemudi, memakai ponsel di lapangan.",
+        services: ["mobile_app", "interior"],
+        service_priority: { mobile_app: "wajib", interior: "pelengkap" },
+        needs_detail: "Aplikasi pelacakan armada dan penataan ruang kontrol.",
+        web_platform: "keduanya",
+        key_features: "Peta langsung, riwayat perjalanan, pengingat servis.",
+        integrations: ["api_lain"],
+        interior_city: "Surabaya",
+        interior_area: "80",
+        interior_condition: "renovasi",
+        target_launch: { flexible: true },
+        budget: "150_500jt",
       }),
     ]);
 
@@ -610,13 +651,18 @@ export async function seedIntakes(db: Db, orgId: string, now: Date): Promise<See
         createdBy: RINA.id,
       })
       .returning({ id: intakeLinks.id });
+    const draft: Answers = {
+      business_name: "PT Rudi Jaya",
+      contact_name: "Rudi Hartono",
+      email: "rudi@rudijaya.example",
+      services: ["website"],
+    };
     await tx.insert(intakes).values({
       orgId,
       linkId: (invite as { id: string }).id,
       status: "draft",
-      companyName: "PT Rudi Jaya",
-      contactName: "Rudi Hartono",
-      contactEmail: "rudi@rudijaya.example",
+      ...promote(draft),
+      answers: draft,
     });
     return { publicToken, inviteToken };
   });

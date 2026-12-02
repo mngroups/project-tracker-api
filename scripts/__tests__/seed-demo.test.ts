@@ -16,6 +16,8 @@ import {
   tasks,
   weeklyUpdates,
 } from "../../src/db/schema/index.js";
+import { buildSubmitSchema } from "../../src/features/intakes/forms/answers.js";
+import { DISCOVERY_V1 } from "../../src/features/intakes/forms/discovery-v1.js";
 import { runSeed, seedDemo } from "../seed-demo.js";
 
 const ORG = "00000000-0000-4000-8000-0000000000c1";
@@ -196,7 +198,17 @@ describe("seedDemo intakes", () => {
     expect(first.inviteToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const rows = await db.select().from(intakes).where(eq(intakes.orgId, ORG_I));
     expect(rows.map((r) => r.status).sort()).toEqual(["draft", "submitted", "submitted"]);
-    expect(rows.some((r) => r.status === "submitted" && r.projectType === "website")).toBe(true);
+    // The submitted demo answers are valid Discovery answers, and the promoted columns follow them.
+    const submitted = rows.filter((r) => r.status === "submitted");
+    for (const r of submitted) {
+      expect(buildSubmitSchema(DISCOVERY_V1).safeParse(r.answers).success).toBe(true);
+      expect(r.companyName).toBe(r.answers.business_name);
+      expect(r.projectTitle).toContain(r.companyName);
+    }
+    expect(submitted.some((r) => r.services.includes("website"))).toBe(true);
+    const draft = rows.find((r) => r.status === "draft");
+    expect(draft?.companyName).toBe("PT Rudi Jaya");
+    expect(draft?.projectTitle).toBe("Website – PT Rudi Jaya");
     const links = await db.select().from(intakeLinks).where(eq(intakeLinks.orgId, ORG_I));
     expect(links.map((l) => l.kind).sort()).toEqual(["invite", "public"]);
 

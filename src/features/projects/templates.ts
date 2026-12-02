@@ -146,6 +146,105 @@ export const PROJECT_TEMPLATES = [
       },
     ],
   },
+  {
+    id: "branding",
+    name: "Branding",
+    description: "Identitas visual brand, dari riset sampai brand guideline.",
+    milestones: [
+      {
+        title: "Discovery & riset",
+        description: "Memahami brand, audiens, dan pembandingnya.",
+        tasks: [
+          { title: "Kickoff meeting dengan klien" },
+          { title: "Workshop brand bersama klien" },
+          { title: "Riset kompetitor dan audiens", internal: true },
+          { title: "Ringkasan riset disetujui" },
+        ],
+      },
+      {
+        title: "Konsep & moodboard",
+        description: "Arah visual yang dipilih sebelum desain dikerjakan.",
+        tasks: [
+          { title: "Moodboard dan arah kreatif" },
+          { title: "Presentasi konsep" },
+          { title: "Revisi konsep" },
+        ],
+      },
+      {
+        title: "Desain identitas",
+        description: "Logo, warna, tipografi, dan elemen visual pendukung.",
+        tasks: [
+          { title: "Desain logo" },
+          { title: "Palet warna dan tipografi" },
+          { title: "Aplikasi identitas pada media" },
+          { title: "Revisi desain" },
+        ],
+      },
+      {
+        title: "Brand guideline & serah terima",
+        description: "Panduan pemakaian brand dan berkas akhir.",
+        tasks: [
+          { title: "Penyusunan brand guideline" },
+          { title: "Penyiapan berkas akhir", internal: true },
+          { title: "Serah terima aset brand" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "interior",
+    name: "Interior",
+    description: "Desain dan pelaksanaan ruang fisik, dari survei sampai serah terima.",
+    milestones: [
+      {
+        title: "Survei & brief",
+        description: "Kondisi ruang dan kebutuhan klien.",
+        tasks: [
+          { title: "Kickoff meeting dengan klien" },
+          { title: "Survei lokasi dan pengukuran" },
+          { title: "Brief kebutuhan disetujui" },
+        ],
+      },
+      {
+        title: "Konsep & layout",
+        description: "Konsep desain dan tata letak ruang.",
+        tasks: [
+          { title: "Moodboard dan konsep desain" },
+          { title: "Denah layout" },
+          { title: "Revisi konsep dan layout" },
+        ],
+      },
+      {
+        title: "Desain detail & RAB",
+        description: "Gambar kerja, material, dan rincian biaya.",
+        tasks: [
+          { title: "Gambar kerja dan visual 3D" },
+          { title: "Pemilihan material" },
+          { title: "Rencana anggaran biaya (RAB)", internal: true },
+          { title: "Persetujuan desain dan RAB" },
+        ],
+      },
+      {
+        title: "Pelaksanaan",
+        description: "Pekerjaan di lokasi sesuai desain yang disetujui.",
+        tasks: [
+          { title: "Jadwal pelaksanaan disetujui" },
+          { title: "Koordinasi kontraktor dan pemasok", internal: true },
+          { title: "Pengerjaan struktur dan finishing" },
+          { title: "Kunjungan progres bersama klien" },
+        ],
+      },
+      {
+        title: "Serah terima",
+        description: "Pemeriksaan akhir dan penyerahan ruang.",
+        tasks: [
+          { title: "Daftar perbaikan (punch list)" },
+          { title: "Pemeriksaan akhir bersama klien" },
+          { title: "Berita acara serah terima" },
+        ],
+      },
+    ],
+  },
 ] as const satisfies readonly ProjectTemplate[];
 
 export type ProjectTemplateId = (typeof PROJECT_TEMPLATES)[number]["id"];

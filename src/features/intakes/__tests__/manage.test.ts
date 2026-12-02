@@ -20,7 +20,9 @@ import {
   projects,
 } from "../../../db/schema/index.js";
 import { ProvisioningError } from "../../../integrations/auth-provisioning.js";
+import { formFor } from "../forms/index.js";
 import { buildDescription } from "../service.js";
+import { submitBody } from "./fixtures.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
@@ -69,27 +71,14 @@ const call = (token: string, method: Method, url: string, payload?: object) =>
 const anon = (method: Method | "PUT", url: string, payload?: object) =>
   app.inject({ method, url, payload, headers: { "x-forwarded-for": "198.51.100.1" } });
 
-const FULL = {
-  company_name: "PT Maju",
-  contact_name: "Pak Budi",
-  contact_email: "budi@maju.id",
-  contact_phone: "08123456789",
-  project_title: "Portal Pelanggan",
-  project_type: "website",
-  goals: "Pelanggan bisa memantau pesanan",
-  scope: "Login, daftar pesanan",
-  target_users: "Pelanggan B2B",
-  budget_range: "50_150jt",
-  target_date: "2027-03-31",
-  references: "https://contoh.id",
-};
+const FULL = submitBody();
 
 async function publicToken(token = pm): Promise<string> {
   return (await call(token, "POST", "/v1/intake-links", { kind: "public" })).json().data.token;
 }
-async function submitted(overrides: object = {}, token = pm): Promise<string> {
+async function submitted(overrides: Record<string, unknown> = {}, token = pm): Promise<string> {
   const t = await publicToken(token);
-  const res = await anon("POST", `/v1/intake/${t}/submit`, { ...FULL, ...overrides });
+  const res = await anon("POST", `/v1/intake/${t}/submit`, submitBody(overrides));
   return res.json().data.id;
 }
 const approveBody = { code: "PRJ-1", name: "Portal Pelanggan" };
@@ -144,6 +133,8 @@ describe("links", () => {
       companyName: "PT Maju",
       contactName: "Budi",
       contactEmail: "budi@maju.id",
+      projectTitle: "PT Maju",
+      answers: { business_name: "PT Maju", contact_name: "Budi", email: "budi@maju.id" },
     });
     const list = (await call(marketing, "GET", "/v1/intake-links")).json().data;
     expect(list.public).toEqual({ id: null, active: false, created_at: null });
@@ -194,8 +185,8 @@ describe("links", () => {
 
 describe("list and detail", () => {
   it("lists newest first with counts per status, filterable; drafts of live invites only", async () => {
-    const a = await submitted({ company_name: "A" });
-    const b = await submitted({ company_name: "B" });
+    const a = await submitted({ business_name: "A" });
+    const b = await submitted({ business_name: "B" });
     const live = (
       await call(pm, "POST", "/v1/intake-links", { kind: "invite", label: "Live" })
     ).json().data;
@@ -245,9 +236,10 @@ describe("list and detail", () => {
     expect(d).toMatchObject({
       status: "submitted",
       company_name: "PT Maju",
-      goals: FULL.goals,
-      budget_range: "50_150jt",
-      target_date: "2027-03-31",
+      form_version: "discovery-v1",
+      services: ["website"],
+      suggested_template_id: "website",
+      answers: FULL.answers,
       link_label: "Budi",
       link_kind: "invite",
       reject_reason: null,
@@ -366,10 +358,16 @@ describe("approve", () => {
       pm_phone: "6281234567890",
     });
     expect(project.milestones.length).toBe(4);
-    expect(project.description).toContain("Tujuan:\nPelanggan bisa memantau pesanan");
-    expect(project.description).toContain("Ruang lingkup:\nLogin, daftar pesanan");
-    expect(project.description).toContain("Perkiraan anggaran:\nRp 50 - 150 juta");
-    expect(project.description).toContain("Target selesai:\n2027-03-31");
+    expect(project.description).toContain("Ringkasan Discovery");
+    expect(project.description).toContain(
+      "Tujuan:\nMeningkatkan penjualan\nPelanggan bisa memantau pesanan"
+    );
+    expect(project.description).toContain("- Website / Platform digital (Wajib)");
+    expect(project.description).toContain("Anggaran:\nRp 25 - 75 juta");
+    expect(project.description).toContain("Target peluncuran:\n2027-03-31");
+    // Staff see where the project came from; a client does not.
+    expect(project.intake_id).toBe(id);
+    expect((await db.select().from(projects))[0]?.intakeId).toBe(id);
 
     const files = await db.select().from(attachments);
     expect(files).toHaveLength(1);
@@ -402,10 +400,81 @@ describe("approve", () => {
     // The client can now see the project; a second approve is refused.
     const clientToken = await tokenFor(issuer, ["project:view"], { sub: "u-budi@maju.id" });
     expect((await call(clientToken, "GET", "/v1/projects")).json().data.total).toBe(1);
+    const asClient = await call(clientToken, "GET", `/v1/projects/${data.project_id}`);
+    expect(asClient.json().data.intake_id).toBeNull();
     expect(
       (await call(pm, "POST", `/v1/intakes/${id}/approve`, { code: "PRJ-2", name: "Lagi" }))
         .statusCode
     ).toBe(409);
+  });
+
+  it("pre-selects the template from the services and creates branding/interior milestones", async () => {
+    const id = await submitted({
+      services: ["branding", "interior"],
+      service_priority: { branding: "wajib", interior: "pelengkap" },
+      branding_type: "baru",
+      interior_condition: "baru",
+      web_platform: "web",
+    });
+    const d = (await call(pm, "GET", `/v1/intakes/${id}`)).json().data;
+    expect(d.suggested_template_id).toBe("branding");
+    expect(d.services).toEqual(["branding", "interior"]);
+    // Hidden conditionals were dropped on submit.
+    expect(d.answers.web_platform).toBeUndefined();
+    const titles = async (template_id: string, code: string) => {
+      const res = await call(pm, "POST", `/v1/intakes/${id}/approve`, {
+        code,
+        name: code,
+        template_id,
+        create_client_account: false,
+      });
+      return res;
+    };
+    const res = await titles("branding", "BR-1");
+    const p = (await call(pm, "GET", `/v1/projects/${res.json().data.project_id}`)).json().data;
+    expect(p.milestones.map((m: { title: string }) => m.title)).toEqual([
+      "Discovery & riset",
+      "Konsep & moodboard",
+      "Desain identitas",
+      "Brand guideline & serah terima",
+    ]);
+    const id2 = await submitted({
+      services: ["interior"],
+      service_priority: { interior: "wajib" },
+      interior_condition: "renovasi",
+    });
+    expect((await call(pm, "GET", `/v1/intakes/${id2}`)).json().data.suggested_template_id).toBe(
+      "interior"
+    );
+    const r2 = await call(pm, "POST", `/v1/intakes/${id2}/approve`, {
+      code: "IN-1",
+      name: "IN",
+      template_id: "interior",
+      create_client_account: false,
+    });
+    const p2 = (await call(pm, "GET", `/v1/projects/${r2.json().data.project_id}`)).json().data;
+    expect(p2.milestones.map((m: { title: string }) => m.title)).toEqual([
+      "Survei & brief",
+      "Konsep & layout",
+      "Desain detail & RAB",
+      "Pelaksanaan",
+      "Serah terima",
+    ]);
+    const id3 = await submitted({
+      services: ["lainnya"],
+      services_other: "Fotografi",
+      service_priority: { lainnya: "wajib" },
+    });
+    expect(
+      (await call(pm, "GET", `/v1/intakes/${id3}`)).json().data.suggested_template_id
+    ).toBeNull();
+    const id4 = await submitted({
+      services: ["mobile_app"],
+      service_priority: { mobile_app: "wajib" },
+    });
+    expect((await call(pm, "GET", `/v1/intakes/${id4}`)).json().data.suggested_template_id).toBe(
+      "pengembangan-aplikasi"
+    );
   });
 
   it("skips the client account when asked", async () => {
@@ -417,7 +486,7 @@ describe("approve", () => {
     expect(res.json().data).toMatchObject({ client: null, client_access: "skipped" });
     expect(prov.calls).toHaveLength(0);
     expect(await db.select().from(projectMembers)).toHaveLength(0);
-    expect((await db.select().from(projects))[0]?.description).toContain("Tujuan:");
+    expect((await db.select().from(projects))[0]?.description).toContain("Ringkasan Discovery");
   });
 
   it("a duplicate code answers 409 and leaves the intake submitted with nothing written", async () => {
@@ -458,7 +527,7 @@ describe("approve", () => {
     expect((await db.select().from(intakes))[0]?.status).toBe("approved");
     expect(await db.select().from(projectMembers)).toHaveLength(0);
 
-    const id2 = await submitted({ company_name: "Dua" });
+    const id2 = await submitted({ business_name: "Dua" });
     prov.state.fail = null;
     prov.provisionClient = async () => {
       throw new Error("jaringan");
@@ -495,57 +564,58 @@ describe("approve", () => {
     expect(await db.select().from(projects)).toHaveLength(0);
   });
 
-  it("builds a description that fits the 2000-character project column", () => {
-    const long = buildDescription({
-      goals: "g".repeat(4000),
-      scope: "s".repeat(4000),
-      targetUsers: "",
-      references: "",
-      budgetRange: "belum_tahu",
-      targetDate: null,
+  it("builds the Ringkasan Discovery digest and cuts it at 2000 characters", () => {
+    const spec = formFor("discovery-v1");
+    const text = buildDescription(spec, {
+      ...FULL.answers,
+      main_goals: ["brand_image", "lainnya"],
+      main_goals_other: "Ekspansi",
+      success_target: "100 lead",
+      services: ["website", "lainnya"],
+      services_other: "Fotografi",
+      service_priority: { website: "wajib", lainnya: "pelengkap" },
+      budget: "lt_25jt",
+      target_launch: { flexible: true },
     });
+    expect(text.startsWith("Ringkasan Discovery\n\nTujuan:\n")).toBe(true);
+    expect(text).toContain("Memperkuat brand image, Ekspansi\nPelanggan bisa memantau pesanan");
+    expect(text).toContain("Ukuran keberhasilan:\nOmzet, 100 lead");
+    expect(text).toContain("- Website / Platform digital (Wajib)\n- Fotografi (Pelengkap)");
+    expect(text).toContain("Anggaran:\nKurang dari Rp 25 juta");
+    expect(text).toContain("Target peluncuran:\nFleksibel");
+    expect(buildDescription(spec, { ...FULL.answers, target_launch: undefined })).not.toContain(
+      "Target peluncuran"
+    );
+    const long = buildDescription(spec, { vision: "g".repeat(4000) });
     expect(long).toHaveLength(2000);
     expect(long.endsWith("…")).toBe(true);
-    expect(
-      buildDescription({
-        goals: "",
-        scope: "",
-        targetUsers: "",
-        references: "",
-        budgetRange: null,
-        targetDate: null,
-      })
-    ).toBe("");
-    expect(
-      buildDescription({
-        goals: "a",
-        scope: "",
-        targetUsers: "",
-        references: "",
-        budgetRange: "zzz",
-        targetDate: null,
-      })
-    ).toContain("zzz");
+    // Unknown option values and no answers at all are tolerated.
+    expect(buildDescription(spec, { services: ["zzz"], budget: "zzz" })).toContain("zzz");
+    expect(buildDescription(spec, {})).toBe("");
   });
 
   it("approves a long intake without exceeding the description column", async () => {
-    const id = await submitted({ goals: "g".repeat(3000), scope: "s".repeat(3000) });
+    const id = await submitted({
+      vision: "g".repeat(2000),
+      needs_detail: "s".repeat(2000),
+      about_business: "a",
+    });
     expect((await call(pm, "POST", `/v1/intakes/${id}/approve`, approveBody)).statusCode).toBe(200);
   });
 });
 
 describe("notifications", () => {
   it("lists pending intakes for managers only", async () => {
-    const a = await submitted({ company_name: "A" });
+    const a = await submitted({ business_name: "A" });
     await call(pm, "POST", "/v1/intake-links", { kind: "invite", label: "draft" });
-    const b = await submitted({ company_name: "B" });
+    const b = await submitted({ business_name: "B" });
     await call(pm, "POST", `/v1/intakes/${a}/reject`, { reason: "x" });
     const mk = (await call(marketing, "GET", "/v1/notifications")).json().data;
     expect(mk.intakes_pending).toEqual([
       {
         id: b,
         company_name: "B",
-        project_title: "Portal Pelanggan",
+        project_title: "Website – B",
         submitted_at: expect.any(String),
         href: `/calon-project/${b}`,
       },

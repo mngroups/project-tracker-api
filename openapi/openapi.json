@@ -644,8 +644,11 @@
                               "project_title": {
                                 "type": "string"
                               },
-                              "project_type": {
-                                "type": "string"
+                              "services": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               },
                               "link_kind": {
                                 "type": "string",
@@ -679,7 +682,7 @@
                               "contact_name",
                               "contact_email",
                               "project_title",
-                              "project_type",
+                              "services",
                               "link_kind",
                               "link_label",
                               "files_count",
@@ -802,8 +805,11 @@
                         "project_title": {
                           "type": "string"
                         },
-                        "project_type": {
-                          "type": "string"
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         },
                         "link_kind": {
                           "type": "string",
@@ -832,36 +838,154 @@
                         "contact_phone": {
                           "type": "string"
                         },
-                        "contact_title": {
+                        "form_version": {
                           "type": "string"
                         },
-                        "goals": {
-                          "type": "string"
+                        "form": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "estimated_minutes": {
+                              "type": "number"
+                            },
+                            "steps": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "questions": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "text",
+                                            "email",
+                                            "tel",
+                                            "textarea",
+                                            "single",
+                                            "multi",
+                                            "checklist_assets",
+                                            "date_or_flexible",
+                                            "priority_per_choice"
+                                          ]
+                                        },
+                                        "required": {
+                                          "type": "boolean"
+                                        },
+                                        "help": {
+                                          "type": "string"
+                                        },
+                                        "placeholder": {
+                                          "type": "string"
+                                        },
+                                        "options": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "value": {
+                                                "type": "string"
+                                              },
+                                              "label": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "value",
+                                              "label"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "allow_other": {
+                                          "type": "boolean"
+                                        },
+                                        "show_if": {
+                                          "type": "object",
+                                          "properties": {
+                                            "question": {
+                                              "type": "string"
+                                            },
+                                            "values": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "question",
+                                            "values"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "max_length": {
+                                          "type": "number"
+                                        },
+                                        "priority_of": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "label",
+                                        "type",
+                                        "required"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "questions"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "description",
+                            "estimated_minutes",
+                            "steps"
+                          ],
+                          "additionalProperties": false
                         },
-                        "scope": {
-                          "type": "string"
+                        "answers": {
+                          "type": "object",
+                          "additionalProperties": {}
                         },
-                        "target_users": {
-                          "type": "string"
-                        },
-                        "target_date": {
+                        "suggested_template_id": {
                           "nullable": true,
-                          "type": "string",
-                          "format": "date",
-                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-                        },
-                        "budget_range": {
-                          "nullable": true,
-                          "type": "string",
-                          "enum": [
-                            "lt_50jt",
-                            "50_150jt",
-                            "150_500jt",
-                            "gt_500jt",
-                            "belum_tahu"
-                          ]
-                        },
-                        "references": {
                           "type": "string"
                         },
                         "reject_reason": {
@@ -918,7 +1042,7 @@
                         "contact_name",
                         "contact_email",
                         "project_title",
-                        "project_type",
+                        "services",
                         "link_kind",
                         "link_label",
                         "files_count",
@@ -926,13 +1050,10 @@
                         "created_at",
                         "project_id",
                         "contact_phone",
-                        "contact_title",
-                        "goals",
-                        "scope",
-                        "target_users",
-                        "target_date",
-                        "budget_range",
-                        "references",
+                        "form_version",
+                        "form",
+                        "answers",
+                        "suggested_template_id",
                         "reject_reason",
                         "decided_by_name",
                         "decided_at",
@@ -1179,7 +1300,9 @@
                     "enum": [
                       "pengembangan-aplikasi",
                       "website",
-                      "implementasi-sistem"
+                      "implementasi-sistem",
+                      "branding",
+                      "interior"
                     ]
                   },
                   "create_client_account": {
@@ -2486,7 +2609,9 @@
                     "enum": [
                       "pengembangan-aplikasi",
                       "website",
-                      "implementasi-sistem"
+                      "implementasi-sistem",
+                      "branding",
+                      "interior"
                     ]
                   }
                 },
@@ -2599,6 +2724,10 @@
                           "type": "string"
                         },
                         "completed_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "intake_id": {
                           "nullable": true,
                           "type": "string"
                         },
@@ -2739,6 +2868,7 @@
                         "updated_at",
                         "description",
                         "completed_at",
+                        "intake_id",
                         "milestones"
                       ],
                       "additionalProperties": false
@@ -3039,6 +3169,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "intake_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "milestones": {
                           "type": "array",
                           "items": {
@@ -3176,6 +3310,7 @@
                         "updated_at",
                         "description",
                         "completed_at",
+                        "intake_id",
                         "milestones"
                       ],
                       "additionalProperties": false
@@ -3393,6 +3528,10 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "intake_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "milestones": {
                           "type": "array",
                           "items": {
@@ -3530,6 +3669,7 @@
                         "updated_at",
                         "description",
                         "completed_at",
+                        "intake_id",
                         "milestones"
                       ],
                       "additionalProperties": false

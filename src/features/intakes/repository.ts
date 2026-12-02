@@ -159,14 +159,30 @@ export function createIntakesRepository(db: Db) {
 
     // ---- public intake writes ---------------------------------------------------------------
 
-    /** Draft save: only while still a draft. `null` when it was already submitted. */
-    async saveDraft(orgId: string, id: string, values: IntakeValues): Promise<IntakeRow | null> {
-      const [row] = await db
-        .update(intakes)
-        .set({ ...values, updatedAt: new Date() })
-        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id), eq(intakes.status, "draft")))
-        .returning();
-      return row ?? null;
+    /**
+     * Draft save, only while still a draft; `null` when it was already submitted. The row is
+     * locked so concurrent autosaves merge instead of overwriting each other: `derive` gets the
+     * stored answers and returns the new values (the merged answers and the promoted columns).
+     */
+    async saveDraft(
+      orgId: string,
+      id: string,
+      derive: (current: Record<string, unknown>) => IntakeValues
+    ): Promise<IntakeRow | null> {
+      return db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ answers: intakes.answers })
+          .from(intakes)
+          .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id), eq(intakes.status, "draft")))
+          .for("update");
+        if (!locked) return null;
+        const [row] = await tx
+          .update(intakes)
+          .set({ ...derive(locked.answers), updatedAt: new Date() })
+          .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id)))
+          .returning();
+        return row ?? null;
+      });
     },
 
     /** draft -> submitted, once. `null` when it was not a draft. */

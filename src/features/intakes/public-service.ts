@@ -3,7 +3,10 @@ import { AppError } from "@mono/server-kit";
 import type { Presigner } from "../../app.js";
 import type { IntakeAttachmentRow, IntakeLinkRow, IntakeRow } from "../../db/schema/index.js";
 import { isUniqueViolation } from "../projects/repository.js";
-import { PROJECT_TEMPLATES } from "../projects/templates.js";
+import type { Answers } from "./forms/answers.js";
+import { sanitizeAnswers } from "./forms/answers.js";
+import { CURRENT_FORM_VERSION, formFor, promote, serializeForm } from "./forms/index.js";
+import type { FormSpec } from "./forms/spec.js";
 import { hashToken, type IntakesRepository } from "./repository.js";
 import {
   type CommitBody,
@@ -30,37 +33,7 @@ type FilePresigner = Pick<Presigner, "presign" | "stat">;
 
 export const intakeKeyPrefix = (intakeId: string) => `intake/${intakeId}`;
 
-const fields = (row: IntakeRow) => ({
-  company_name: row.companyName,
-  contact_name: row.contactName,
-  contact_email: row.contactEmail,
-  contact_phone: row.contactPhone,
-  contact_title: row.contactTitle,
-  project_title: row.projectTitle,
-  project_type: row.projectType,
-  goals: row.goals,
-  scope: row.scope,
-  target_users: row.targetUsers,
-  target_date: row.targetDate,
-  budget_range: row.budgetRange,
-  references: row.references,
-});
-
-const toValues = (b: DraftBody | SubmitBody) => ({
-  ...(b.company_name !== undefined && { companyName: b.company_name }),
-  ...(b.contact_name !== undefined && { contactName: b.contact_name }),
-  ...(b.contact_email !== undefined && { contactEmail: b.contact_email }),
-  ...(b.contact_phone !== undefined && { contactPhone: b.contact_phone }),
-  ...(b.contact_title !== undefined && { contactTitle: b.contact_title }),
-  ...(b.project_title !== undefined && { projectTitle: b.project_title }),
-  ...(b.project_type !== undefined && { projectType: b.project_type }),
-  ...(b.goals !== undefined && { goals: b.goals }),
-  ...(b.scope !== undefined && { scope: b.scope }),
-  ...(b.target_users !== undefined && { targetUsers: b.target_users }),
-  ...(b.target_date !== undefined && { targetDate: b.target_date }),
-  ...(b.budget_range !== undefined && { budgetRange: b.budget_range }),
-  ...(b.references !== undefined && { references: b.references }),
-});
+const answersOf = (row: IntakeRow): Answers => row.answers;
 
 const toFile = (f: IntakeAttachmentRow) => ({
   id: f.id,
@@ -99,21 +72,26 @@ export function createPublicIntakeService(
   return {
     async get(token: string): Promise<PublicIntake> {
       const l = await link(token);
-      const templates = PROJECT_TEMPLATES.map((t) => ({ id: t.id, name: t.name }));
+      const base = (spec: FormSpec, version: string) => ({
+        kind: l.kind,
+        label: l.label,
+        form: serializeForm(spec),
+        form_version: version,
+      });
       if (l.kind === "public") {
-        return { kind: "public", label: l.label, templates, intake: null, status: null, files: [] };
+        const spec = formFor(CURRENT_FORM_VERSION);
+        return { ...base(spec, spec.id), answers: {}, status: null, files: [] };
       }
       const intake = await repo.findIntakeOfLink(l.orgId, l.id);
-      /* v8 ignore next 3 -- @preserve every invite is created together with its intake */
+      /* v8 ignore next 4 -- @preserve every invite is created together with its intake */
       if (!intake) {
-        return { kind: "invite", label: l.label, templates, intake: null, status: null, files: [] };
+        const spec = formFor(CURRENT_FORM_VERSION);
+        return { ...base(spec, spec.id), answers: {}, status: null, files: [] };
       }
       const files = await repo.filesOf(l.orgId, intake.id);
       return {
-        kind: "invite",
-        label: l.label,
-        templates,
-        intake: fields(intake),
+        ...base(formFor(intake.formVersion), intake.formVersion),
+        answers: answersOf(intake),
         status: intake.status,
         files: files.map(toFile),
       };
@@ -121,7 +99,10 @@ export function createPublicIntakeService(
 
     async saveDraft(token: string, body: DraftBody): Promise<PublicIntake> {
       const intake = await draftOf(token, MESSAGES_INTAKE.publicNoDraft);
-      const saved = await repo.saveDraft(intake.orgId, intake.id, toValues(body));
+      const saved = await repo.saveDraft(intake.orgId, intake.id, (current) => {
+        const answers = { ...current, ...body.answers };
+        return { answers, ...promote(answers) };
+      });
       if (!saved) throw new AppError(409, MESSAGES_INTAKE.alreadySubmitted);
       return this.get(token);
     },
@@ -133,8 +114,9 @@ export function createPublicIntakeService(
       const l = await link(token);
       // A filled honeypot is a bot: answer as if it worked and keep nothing.
       if (body.website) return { id: randomUUID(), status: "submitted" };
-      const { website: _honeypot, ...rest } = body;
-      const values = toValues(rest);
+      // Only visible questions are kept: a ticked-then-unticked service leaves nothing behind.
+      const answers = sanitizeAnswers(formFor(CURRENT_FORM_VERSION), body.answers);
+      const values = { answers, formVersion: CURRENT_FORM_VERSION, ...promote(answers) };
       if (l.kind === "public") {
         const row = await repo.insertSubmitted(l.orgId, l.id, values);
         return { id: row.id, status: row.status };

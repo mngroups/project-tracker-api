@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
   check,
-  date,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -15,14 +15,6 @@ import { projects } from "./projects.js";
 
 export const INTAKE_KINDS = ["public", "invite"] as const;
 export const INTAKE_STATUSES = ["draft", "submitted", "approved", "rejected"] as const;
-/** Stored as keys; the Indonesian labels live in the FE. */
-export const BUDGET_RANGES = [
-  "lt_50jt",
-  "50_150jt",
-  "150_500jt",
-  "gt_500jt",
-  "belum_tahu",
-] as const;
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const orgId = () => uuid("org_id").notNull();
@@ -63,20 +55,17 @@ export const intakes = pgTable(
       .notNull()
       .references(() => intakeLinks.id),
     status: text("status", { enum: INTAKE_STATUSES }).notNull().default("draft"),
+    /** Which form spec `answers` follow (see features/intakes/forms). */
+    formVersion: text("form_version").notNull().default("discovery-v1"),
+    /** Everything the client answered, keyed by question id. */
+    answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),
+    /** Promoted from `answers` on every save: the columns the list, search and approve read. */
+    services: text("services").array().notNull().default(sql`'{}'::text[]`),
     companyName: varchar("company_name", { length: 150 }).notNull().default(""),
     contactName: varchar("contact_name", { length: 100 }).notNull().default(""),
     contactEmail: varchar("contact_email", { length: 254 }).notNull().default(""),
     contactPhone: varchar("contact_phone", { length: 30 }).notNull().default(""),
-    contactTitle: varchar("contact_title", { length: 100 }).notNull().default(""),
     projectTitle: varchar("project_title", { length: 150 }).notNull().default(""),
-    /** A template id, or `lainnya`. */
-    projectType: text("project_type").notNull().default(""),
-    goals: varchar("goals", { length: 4000 }).notNull().default(""),
-    scope: varchar("scope", { length: 4000 }).notNull().default(""),
-    targetUsers: varchar("target_users", { length: 2000 }).notNull().default(""),
-    targetDate: date("target_date", { mode: "string" }),
-    budgetRange: text("budget_range", { enum: BUDGET_RANGES }),
-    references: varchar("references", { length: 2000 }).notNull().default(""),
     rejectReason: varchar("reject_reason", { length: 1000 }),
     decidedBy: text("decided_by"),
     decidedByName: text("decided_by_name"),
@@ -91,10 +80,6 @@ export const intakes = pgTable(
   },
   (t) => [
     check("intakes_status_check", sql`${t.status} in (${quoted(INTAKE_STATUSES)})`),
-    check(
-      "intakes_budget_check",
-      sql`${t.budgetRange} is null or ${t.budgetRange} in (${quoted(BUDGET_RANGES)})`
-    ),
     index("intakes_org_status_idx").on(t.orgId, t.status),
     index("intakes_link_idx").on(t.linkId),
   ]

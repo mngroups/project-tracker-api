@@ -1,19 +1,20 @@
 import { presignResponseSchema } from "@mono/auth";
 import { z } from "zod";
-import { BUDGET_RANGES, INTAKE_KINDS, INTAKE_STATUSES } from "../../db/schema/index.js";
+import { INTAKE_KINDS, INTAKE_STATUSES } from "../../db/schema/index.js";
 import { projectFields } from "../projects/schema.js";
 import { PROJECT_TEMPLATE_IDS } from "../projects/templates.js";
+import { buildDraftSchema, buildSubmitSchema } from "./forms/answers.js";
+import { DISCOVERY_V1 } from "./forms/discovery-v1.js";
+import { QUESTION_TYPES } from "./forms/spec.js";
 
 export const MAX_INTAKE_FILES = 5;
 
 const timestamp = z.string();
-const date = z.iso.date();
 
 /** Trimmed, bounded text. */
 const text = (max: number) => z.string().trim().max(max);
 const required = (max: number) => z.string().trim().min(1, "Wajib diisi").max(max);
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
-const projectType = z.enum([...PROJECT_TEMPLATE_IDS, "lainnya"]);
 
 export const tokenParamsSchema = z.object({ token: z.string().min(1).max(200) });
 export const idParamsSchema = z.object({ id: z.uuid() });
@@ -21,38 +22,18 @@ export const fileParamsSchema = z.object({ id: z.uuid(), fileId: z.uuid() });
 
 // ---- request bodies -------------------------------------------------------------------------
 
-/** Draft save: every field optional; empty strings are allowed (an unfilled field). */
-export const draftBodySchema = z.object({
-  company_name: text(150).optional(),
-  contact_name: text(100).optional(),
-  contact_email: z.union([z.literal(""), email]).optional(),
-  contact_phone: text(30).optional(),
-  contact_title: text(100).optional(),
-  project_title: text(150).optional(),
-  project_type: z.union([z.literal(""), projectType]).optional(),
-  goals: text(4000).optional(),
-  scope: text(4000).optional(),
-  target_users: text(2000).optional(),
-  target_date: date.nullable().optional(),
-  budget_range: z.enum(BUDGET_RANGES).nullable().optional(),
-  references: text(2000).optional(),
-});
+/**
+ * Draft save: `answers` holds any subset of the form's questions (lenient: types and lengths).
+ * Keys sent replace the stored ones; unknown keys are dropped.
+ */
+export const draftBodySchema = z.object({ answers: buildDraftSchema(DISCOVERY_V1) });
 
-/** Submit: the required fields must be filled. `website` is a honeypot real people leave empty. */
+/**
+ * Submit: the full answer set, checked against the spec (required, `showIf`, option membership).
+ * `website` is a honeypot real people leave empty.
+ */
 export const submitBodySchema = z.object({
-  company_name: required(150),
-  contact_name: required(100),
-  contact_email: email,
-  contact_phone: required(30),
-  contact_title: text(100).default(""),
-  project_title: required(150),
-  project_type: projectType,
-  goals: required(4000),
-  scope: required(4000),
-  target_users: text(2000).default(""),
-  target_date: date.nullable().default(null),
-  budget_range: z.enum(BUDGET_RANGES).nullable().default(null),
-  references: text(2000).default(""),
+  answers: buildSubmitSchema(DISCOVERY_V1),
   website: z.string().max(500).optional(),
 });
 
@@ -105,20 +86,35 @@ export const approveBodySchema = projectFields
 
 // ---- responses ------------------------------------------------------------------------------
 
-export const draftFieldsSchema = z.object({
-  company_name: z.string(),
-  contact_name: z.string(),
-  contact_email: z.string(),
-  contact_phone: z.string(),
-  contact_title: z.string(),
-  project_title: z.string(),
-  project_type: z.string(),
-  goals: z.string(),
-  scope: z.string(),
-  target_users: z.string(),
-  target_date: date.nullable(),
-  budget_range: z.enum(BUDGET_RANGES).nullable(),
-  references: z.string(),
+export const answersSchema = z.record(z.string(), z.unknown());
+
+const optionSchema = z.object({ value: z.string(), label: z.string() });
+export const questionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  type: z.enum(QUESTION_TYPES),
+  required: z.boolean(),
+  help: z.string().optional(),
+  placeholder: z.string().optional(),
+  options: z.array(optionSchema).optional(),
+  allow_other: z.boolean().optional(),
+  show_if: z.object({ question: z.string(), values: z.array(z.string()) }).optional(),
+  max_length: z.number().optional(),
+  priority_of: z.string().optional(),
+});
+export const formSpecSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  estimated_minutes: z.number(),
+  steps: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      questions: z.array(questionSchema),
+    })
+  ),
 });
 
 export const publicFileSchema = z.object({
@@ -131,8 +127,9 @@ export const publicFileSchema = z.object({
 export const publicIntakeSchema = z.object({
   kind: z.enum(INTAKE_KINDS),
   label: z.string(),
-  templates: z.array(z.object({ id: z.string(), name: z.string() })),
-  intake: draftFieldsSchema.nullable(),
+  form: formSpecSchema,
+  form_version: z.string(),
+  answers: answersSchema,
   status: z.enum(INTAKE_STATUSES).nullable(),
   files: z.array(publicFileSchema),
 });
@@ -147,7 +144,7 @@ export const intakeSummarySchema = z.object({
   contact_name: z.string(),
   contact_email: z.string(),
   project_title: z.string(),
-  project_type: z.string(),
+  services: z.array(z.string()),
   link_kind: z.enum(INTAKE_KINDS),
   link_label: z.string(),
   files_count: z.number(),
@@ -166,7 +163,13 @@ export const intakeListSchema = z.object({
   }),
 });
 
-export const intakeDetailSchema = intakeSummarySchema.extend(draftFieldsSchema.shape).extend({
+export const intakeDetailSchema = intakeSummarySchema.extend({
+  contact_phone: z.string(),
+  form_version: z.string(),
+  form: formSpecSchema,
+  answers: answersSchema,
+  /** The built-in template that fits the chosen services, to preselect on approve. */
+  suggested_template_id: z.string().nullable(),
   reject_reason: z.string().nullable(),
   decided_by_name: z.string().nullable(),
   decided_at: timestamp.nullable(),
@@ -227,6 +230,7 @@ export const pendingIntakeSchema = z.object({
   href: z.string(),
 });
 
+export type FormSpecJson = z.infer<typeof formSpecSchema>;
 export type DraftBody = z.infer<typeof draftBodySchema>;
 export type SubmitBody = z.infer<typeof submitBodySchema>;
 export type PresignBody = z.infer<typeof presignBodySchema>;
