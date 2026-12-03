@@ -3,6 +3,7 @@ import { envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Presigner } from "../../app.js";
+import { PERMISSIONS } from "../../permissions.js";
 
 export type AttachmentRoutesOptions = {
   presigner: Presigner;
@@ -22,6 +23,8 @@ export const attachmentRoutes: FastifyPluginAsyncZod<AttachmentRoutesOptions> = 
   app.post(
     "/v1/attachments/presign",
     {
+      // Without it, any signed-in user could fill the bucket with files no one can commit.
+      preHandler: app.requirePermission(PERMISSIONS.attachmentUpload),
       schema: {
         body: z.object({
           filename: z.string().min(1).max(255),

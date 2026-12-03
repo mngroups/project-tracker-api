@@ -4,6 +4,7 @@ import type { DevIssuer } from "@mono/server-kit/dev";
 import type { FastifyInstance } from "fastify";
 import { bearer, okDb, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
+import { PERMISSIONS } from "../../../permissions.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
@@ -11,7 +12,7 @@ let token: string;
 
 beforeAll(async () => {
   issuer = await startTestIssuer();
-  token = await tokenFor(issuer, []);
+  token = await tokenFor(issuer, [PERMISSIONS.attachmentUpload]);
   app = await buildApp({
     env: testEnv(issuer.issuer(), {
       S3_ENDPOINT: "http://localhost:9002",
@@ -65,6 +66,15 @@ describe("POST /v1/attachments/presign", () => {
       (await presign({ filename: "a.pdf", content_type: "application/pdf", size: 1 }, {}))
         .statusCode
     ).toBe(401);
+  });
+
+  it("requires the upload permission", async () => {
+    const viewer = await tokenFor(issuer, [PERMISSIONS.view]);
+    const res = await presign(
+      { filename: "a.pdf", content_type: "application/pdf", size: 1 },
+      bearer(viewer)
+    );
+    expect(res.statusCode).toBe(403);
   });
 
   it("uses an injected presigner when given one", async () => {
