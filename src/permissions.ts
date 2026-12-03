@@ -9,4 +9,6 @@ export const PERMISSIONS = {
   milestoneApprove: "project.milestone:approve",
   attachmentUpload: "project.attachment:upload",
   internalView: "project.internal:view",
+  intakeManage: "project.intake:manage",
+  intakeApprove: "project.intake:approve",
 } as const;

@@ -9,6 +9,7 @@ const minimal = {
   AUTH_ISSUER: "http://localhost:9000",
   AUTH_CLIENT_ID: "monexa-app",
   AUTH_CLIENT_SECRET: "dev-secret",
+  CRON_SECRET: "dev-cron-secret-0123456789",
   S3_BUCKET: "monexa-dev",
   S3_REGION: "us-east-1",
 };
@@ -23,6 +24,7 @@ describe("loadEnv", () => {
       DB_POOL_MAX: 10,
       AUTH_REDIRECT_URIS: [],
       CORS_ORIGINS: [],
+      CLIENT_ROLE_NAME: "Client",
       RATE_LIMIT_MAX: 300,
       LOGIN_RATE_LIMIT_MAX: 10,
       TRUST_PROXY: false,

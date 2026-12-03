@@ -14,7 +14,11 @@ import {
   requestId,
 } from "@mono/server-kit";
 import { sql } from "drizzle-orm";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from "fastify";
 import {
   jsonSchemaTransform,
   serializerCompiler,
@@ -22,19 +26,50 @@ import {
 } from "fastify-type-provider-zod";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
+import { createActivityRecorder } from "./features/activities/recorder.js";
+import { createActivitiesRepository } from "./features/activities/repository.js";
+import { activityRoutes } from "./features/activities/routes.js";
+import { createActivitiesService } from "./features/activities/service.js";
 import { projectAttachmentRoutes } from "./features/attachments/project-routes.js";
 import { createAttachmentsRepository } from "./features/attachments/repository.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
 import { createAttachmentsService } from "./features/attachments/service.js";
+import { cronRoutes } from "./features/cron/routes.js";
+import { createHomeRepository } from "./features/home/repository.js";
+import { homeRoutes } from "./features/home/routes.js";
+import { createHomeService } from "./features/home/service.js";
+import { createInsightsRepository } from "./features/insights/repository.js";
+import { insightsRoutes } from "./features/insights/routes.js";
+import { createInsightsService } from "./features/insights/service.js";
+import { takeDailySnapshots, utcToday } from "./features/insights/snapshots.js";
+import { publicIntakeRoutes } from "./features/intakes/public-routes.js";
+import { createPublicIntakeService } from "./features/intakes/public-service.js";
+import { createIntakesRepository } from "./features/intakes/repository.js";
+import { intakeRoutes } from "./features/intakes/routes.js";
+import { createIntakesService } from "./features/intakes/service.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
-import { createMilestonesService } from "./features/milestones/service.js";
+import { createMilestonesService, type MilestonesService } from "./features/milestones/service.js";
+import { createNotesRepository } from "./features/notes/repository.js";
+import { noteRoutes } from "./features/notes/routes.js";
+import { createNotesService } from "./features/notes/service.js";
+import { notificationRoutes } from "./features/notifications/routes.js";
+import { createNotificationsService } from "./features/notifications/service.js";
 import { createProjectsRepository } from "./features/projects/repository.js";
 import { projectRoutes } from "./features/projects/routes.js";
 import { createProjectsService } from "./features/projects/service.js";
 import { createTasksRepository } from "./features/tasks/repository.js";
 import { taskRoutes } from "./features/tasks/routes.js";
 import { createTasksService } from "./features/tasks/service.js";
+import { createUatHooks } from "./features/uat/hooks.js";
+import { createUatRepository } from "./features/uat/repository.js";
+import { uatRoutes } from "./features/uat/routes.js";
+import { createUatService, type UatService } from "./features/uat/service.js";
+import { generateWeeklyUpdates, previousMonday } from "./features/updates/generator.js";
+import { createUpdatesRepository } from "./features/updates/repository.js";
+import { updateRoutes } from "./features/updates/routes.js";
+import { createUpdatesService } from "./features/updates/service.js";
+import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -48,15 +83,22 @@ export type BuildAppOptions = {
   db: Db;
   closeDb?: () => Promise<void>;
   presigner?: Presigner;
+  /** Creates client accounts in the central auth service; tests inject a fake. */
+  provisioner?: AuthProvisioner;
+  /** Presigner whose keys start with `keyPrefix`; intake uploads use it. Tests inject a fake. */
+  presignerFor?: (keyPrefix: string) => Presigner;
+  /** Where pino writes (tests capture it); default stdout. */
+  logStream?: { write(msg: string): void };
 };
 
-function presignerFromEnv(env: Env): Presigner {
+function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
   const { S3_ACCESS_KEY_ID: accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey } = env;
   return createPresigner({
     bucket: env.S3_BUCKET,
     region: env.S3_REGION,
     endpoint: env.S3_ENDPOINT,
     forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    keyPrefix,
     // Without static keys the AWS SDK credential chain applies (IAM role, env, profile).
     credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
   });
@@ -83,11 +125,44 @@ function rateLimitKey(request: FastifyRequest): string {
   return `ip:${request.ip}`;
 }
 
+/**
+ * The secret intake token lives in the URL path (`/v1/intake/<token>...`), so the request
+ * serializer logs a placeholder instead. Same fields as Fastify's default serializer.
+ */
+export function redactIntakeUrl(url: string): string {
+  return url.replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token");
+}
+
+function serverOptions(
+  logLevel: string,
+  stream?: { write(msg: string): void }
+): FastifyServerOptions {
+  const base = createServerOptions({ logLevel });
+  const logger = base.logger as Record<string, unknown>;
+  return {
+    ...base,
+    logger: {
+      ...logger,
+      ...(stream && { stream }),
+      serializers: {
+        req: (request: FastifyRequest) => ({
+          method: request.method,
+          url: redactIntakeUrl(request.url),
+          version: request.headers?.["accept-version"]?.toString(),
+          host: request.host,
+          remoteAddress: request.ip,
+          remotePort: request.socket?.remotePort,
+        }),
+      },
+    },
+  };
+}
+
 /** Builds the app without listening; `src/server.ts` (Docker) and `api/index.ts` (Vercel) share it. */
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
   const { env } = opts;
   const app = Fastify({
-    ...createServerOptions({ logLevel: env.LOG_LEVEL }),
+    ...serverOptions(env.LOG_LEVEL, opts.logStream),
     trustProxy: env.TRUST_PROXY,
   });
   app.setValidatorCompiler(validatorCompiler);
@@ -145,14 +220,91 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     allowedTypes: env.UPLOAD_ALLOWED_TYPES,
   });
 
+  const activitiesRepo = createActivitiesRepository(opts.db);
+  const activity = createActivityRecorder(activitiesRepo);
   const projectsRepo = createProjectsRepository(opts.db);
+  const provisioner =
+    opts.provisioner ??
+    createAuthProvisioner({
+      issuer: env.AUTH_ISSUER,
+      clientId: env.AUTH_SERVICE_CLIENT_ID ?? env.AUTH_CLIENT_ID,
+      clientSecret: env.AUTH_SERVICE_CLIENT_SECRET ?? env.AUTH_CLIENT_SECRET,
+      adminBaseUrl: env.AUTH_ADMIN_BASE_URL,
+      roleName: env.CLIENT_ROLE_NAME,
+    });
+  const intakesRepo = createIntakesRepository(opts.db);
+  const intakesService = createIntakesService(intakesRepo, projectsRepo, provisioner, presigner);
+  const presignerFor =
+    opts.presignerFor ?? ((keyPrefix: string) => presignerFromEnv(env, keyPrefix));
+  await app.register(publicIntakeRoutes, {
+    service: createPublicIntakeService(intakesRepo, presignerFor, {
+      maxBytes: env.UPLOAD_MAX_BYTES,
+      allowedTypes: env.UPLOAD_ALLOWED_TYPES,
+    }),
+  });
+  await app.register(intakeRoutes, { service: intakesService });
   const milestonesRepo = createMilestonesRepository(opts.db);
-  await app.register(projectRoutes, { service: createProjectsService(projectsRepo) });
-  await app.register(milestoneRoutes, {
-    service: createMilestonesService(milestonesRepo, projectsRepo),
+  const tasksRepo = createTasksRepository(opts.db);
+  const uatRepo = createUatRepository(opts.db);
+
+  // A milestone decision and a UAT write touch several tables: run them in one transaction, on
+  // services built over the transaction's connection.
+  const appUrl = env.CORS_ORIGINS[0];
+  const wire = (d: Db) => {
+    const act = createActivityRecorder(createActivitiesRepository(d));
+    const pRepo = createProjectsRepository(d);
+    const mRepo = createMilestonesRepository(d);
+    const uRepo = createUatRepository(d);
+    const hooks = createUatHooks(uRepo, pRepo, createTasksRepository(d), act);
+    const milestones = createMilestonesService(mRepo, pRepo, act, hooks);
+    return { milestones, uat: createUatService(uRepo, milestones, mRepo, pRepo, act, { appUrl }) };
+  };
+  const atomic = <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> =>
+    opts.db.transaction((tx) => fn(wire(tx as unknown as Db)));
+
+  const milestonesService: MilestonesService = {
+    ...createMilestonesService(
+      milestonesRepo,
+      projectsRepo,
+      activity,
+      createUatHooks(uatRepo, projectsRepo, tasksRepo, activity)
+    ),
+    submit: (...a) => atomic((s) => s.milestones.submit(...a)),
+    approve: (...a) => atomic((s) => s.milestones.approve(...a)),
+    requestChanges: (...a) => atomic((s) => s.milestones.requestChanges(...a)),
+  };
+  const uatService: UatService = {
+    ...wire(opts.db).uat,
+    create: (...a) => atomic((s) => s.uat.create(...a)),
+    update: (...a) => atomic((s) => s.uat.update(...a)),
+    setResult: (...a) => atomic((s) => s.uat.setResult(...a)),
+  };
+  await app.register(notificationRoutes, {
+    service: createNotificationsService(
+      activitiesRepo,
+      createHomeRepository(opts.db),
+      (caller) => intakesService.pending(caller),
+      (caller) => uatService.upcoming(caller)
+    ),
+  });
+  await app.register(activityRoutes, {
+    service: createActivitiesService(activitiesRepo, projectsRepo),
+  });
+  await app.register(projectRoutes, {
+    service: createProjectsService(projectsRepo, activity, provisioner),
+  });
+  await app.register(milestoneRoutes, { service: milestonesService });
+  await app.register(uatRoutes, { service: uatService });
+  await app.register(noteRoutes, {
+    service: createNotesService(
+      createNotesRepository(opts.db),
+      projectsRepo,
+      activity,
+      activitiesRepo
+    ),
   });
   await app.register(taskRoutes, {
-    service: createTasksService(createTasksRepository(opts.db), milestonesRepo, projectsRepo),
+    service: createTasksService(tasksRepo, milestonesRepo, projectsRepo, activity),
   });
 
   await app.register(projectAttachmentRoutes, {
@@ -160,8 +312,25 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       createAttachmentsRepository(opts.db),
       presigner,
       milestonesRepo,
-      projectsRepo
+      projectsRepo,
+      activity
     ),
+  });
+
+  await app.register(insightsRoutes, {
+    service: createInsightsService(createInsightsRepository(opts.db), projectsRepo),
+  });
+  const updatesService = createUpdatesService(createUpdatesRepository(opts.db), projectsRepo);
+  await app.register(updateRoutes, { service: updatesService });
+  await app.register(homeRoutes, {
+    service: createHomeService(createHomeRepository(opts.db), activitiesRepo, updatesService),
+  });
+  await app.register(cronRoutes, {
+    secret: env.CRON_SECRET,
+    jobs: {
+      daily: () => takeDailySnapshots(opts.db, utcToday()),
+      weekly: () => generateWeeklyUpdates(opts.db, previousMonday(utcToday())),
+    },
   });
 
   const { closeDb } = opts;

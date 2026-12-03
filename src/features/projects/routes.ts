@@ -4,12 +4,17 @@ import { z } from "zod";
 import { callerOf } from "../../auth-context.js";
 import { PERMISSIONS } from "../../permissions.js";
 import {
+  addMemberBodySchema,
   createBodySchema,
   idParamsSchema,
   listQuerySchema,
+  memberGrantSchema,
+  memberListSchema,
+  memberParamsSchema,
   projectListSchema,
   projectSchema,
   projectSummarySchema,
+  projectTemplateListSchema,
   updateBodySchema,
 } from "./schema.js";
 import type { ProjectsService } from "./service.js";
@@ -47,6 +52,17 @@ export const projectRoutes: FastifyPluginAsyncZod<{ service: ProjectsService }> 
   );
 
   app.get(
+    "/v1/project-templates",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: { response: { 200: envelopeSchema(projectTemplateListSchema) } },
+    },
+    async (_request, reply) => {
+      reply.ok(service.templates());
+    }
+  );
+
+  app.get(
     "/v1/projects/:id",
     {
       preHandler: app.requirePermission(PERMISSIONS.view),
@@ -54,6 +70,46 @@ export const projectRoutes: FastifyPluginAsyncZod<{ service: ProjectsService }> 
     },
     async (request, reply) => {
       reply.ok(await service.getDetail(callerOf(request.user), request.params.id));
+    }
+  );
+
+  app.get(
+    "/v1/projects/:id/members",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: { params: idParamsSchema, response: { 200: envelopeSchema(memberListSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await service.listMembers(callerOf(request.user), request.params.id));
+    }
+  );
+
+  app.post(
+    "/v1/projects/:id/members",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: {
+        params: idParamsSchema,
+        body: addMemberBodySchema,
+        response: { 200: envelopeSchema(memberGrantSchema) },
+      },
+    },
+    async (request, reply) => {
+      // A temporary password must never sit in a shared cache.
+      reply.header("cache-control", "no-store");
+      reply.ok(await service.addMember(callerOf(request.user), request.params.id, request.body));
+    }
+  );
+
+  app.delete(
+    "/v1/projects/:id/members/:userId",
+    {
+      preHandler: app.requirePermission(PERMISSIONS.manage),
+      schema: { params: memberParamsSchema, response: { 200: envelopeSchema(z.null()) } },
+    },
+    async (request, reply) => {
+      const { id, userId } = request.params;
+      reply.ok(await service.removeMember(callerOf(request.user), id, userId));
     }
   );
 

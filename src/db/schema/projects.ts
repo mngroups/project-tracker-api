@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -12,6 +13,8 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { intakes } from "./intakes.js";
+import { uatScenarios } from "./uat.js";
 
 export const PROJECT_STATUSES = [
   "planning",
@@ -29,6 +32,7 @@ export const MILESTONE_STATUSES = [
   "changes_requested",
 ] as const;
 export const TASK_STATUSES = ["todo", "in_progress", "done"] as const;
+export const TASK_SOURCES = ["uat"] as const;
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const orgId = () => uuid("org_id").notNull();
@@ -47,6 +51,16 @@ export const projects = pgTable(
     code: varchar("code", { length: 20 }).notNull(),
     name: varchar("name", { length: 150 }).notNull(),
     description: varchar("description", { length: 2000 }).notNull().default(""),
+    /** The Discovery this project came from, if any. */
+    intakeId: uuid("intake_id").references((): AnyPgColumn => intakes.id, { onDelete: "set null" }),
+    pmName: varchar("pm_name", { length: 100 }),
+    /** How a client reaches the PM: shown as "Hubungi PM" on the project. */
+    pmEmail: varchar("pm_email", { length: 254 }),
+    /** WhatsApp number in international form, digits only (e.g. 6281234567890). */
+    pmPhone: varchar("pm_phone", { length: 20 }),
+    /** "Lingkungan uji": where the client tries the work; a UAT session may override it. */
+    stagingUrl: varchar("staging_url", { length: 500 }),
+    stagingVersion: varchar("staging_version", { length: 50 }),
     status: text("status", { enum: PROJECT_STATUSES }).notNull().default("planning"),
     health: text("health", { enum: PROJECT_HEALTHS }).notNull().default("on_track"),
     startDate: date("start_date", { mode: "string" }),
@@ -114,11 +128,17 @@ export const tasks = pgTable(
     dueDate: date("due_date", { mode: "string" }),
     position: integer("position").notNull(),
     isInternal: boolean("is_internal").notNull().default(false),
+    /** `uat`: a finding from a UAT session (shown as "Temuan UAT"). */
+    source: text("source", { enum: TASK_SOURCES }),
+    uatScenarioId: uuid("uat_scenario_id").references((): AnyPgColumn => uatScenarios.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("tasks_status_check", sql`${t.status} in ('todo', 'in_progress', 'done')`),
+    check("tasks_source_check", sql`${t.source} in ('uat')`),
     index("tasks_milestone_position_idx").on(t.milestoneId, t.position),
     index("tasks_project_idx").on(t.projectId),
   ]
@@ -146,8 +166,30 @@ export const attachments = pgTable(
   (t) => [index("attachments_project_created_idx").on(t.projectId, t.createdAt.desc())]
 );
 
+/** Who may see a project besides org-wide roles: a Client only sees projects they are a member of. */
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    id: id(),
+    orgId: orgId(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    userName: varchar("user_name", { length: 100 }).notNull(),
+    userEmail: varchar("user_email", { length: 254 }).notNull(),
+    addedBy: text("added_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("project_members_project_user_unique").on(t.projectId, t.userId),
+    index("project_members_org_user_idx").on(t.orgId, t.userId),
+  ]
+);
+
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 export type ProjectRow = typeof projects.$inferSelect;
 export type MilestoneRow = typeof milestones.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
 export type AttachmentRow = typeof attachments.$inferSelect;
+export type ProjectMemberRow = typeof projectMembers.$inferSelect;

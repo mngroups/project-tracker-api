@@ -1,11 +1,19 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
 import type { FastifyInstance } from "fastify";
 import { createTestDb } from "../../../__tests__/db.js";
-import { bearer, startTestIssuer, testEnv, tokenFor } from "../../../__tests__/helpers.js";
+import {
+  addMember,
+  bearer,
+  startTestIssuer,
+  testEnv,
+  tokenFor,
+} from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
+import type { Db } from "../../../db/client.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
+let db: Db;
 let pm: string;
 let member: string;
 let client: string;
@@ -21,6 +29,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   const test = await createTestDb();
+  db = test.db;
   app = await buildApp({ env: testEnv(issuer.issuer()), db: test.db, closeDb: test.close });
 });
 afterEach(() => app.close());
@@ -31,6 +40,7 @@ const call = (token: string, method: "GET" | "POST", url: string, payload?: obje
 
 async function setup(code = "P"): Promise<{ base: string; project: string }> {
   const project = (await call(pm, "POST", "/v1/projects", { code, name: code })).json().data.id;
+  await addMember(db, project, "client-1");
   const mid = (await call(pm, "POST", `/v1/projects/${project}/milestones`, { title: "M" })).json()
     .data.id;
   return { project, base: `/v1/projects/${project}/milestones/${mid}` };

@@ -3,11 +3,62 @@ import {
   MILESTONE_STATUSES,
   PROJECT_HEALTHS,
   PROJECT_STATUSES,
+  TASK_SOURCES,
   TASK_STATUSES,
 } from "../../db/schema/index.js";
+import { PROJECT_TEMPLATE_IDS } from "./templates.js";
 
 const date = z.iso.date();
 const timestamp = z.string();
+
+const hasBlankOrControl = (v: string) =>
+  [...v].some((ch) => ch.charCodeAt(0) <= 0x20 || ch.charCodeAt(0) === 0x7f);
+
+/** `http(s)`, no whitespace/control characters and no `user:pass@`. */
+const isHttpUrl = (v: string) => {
+  if (hasBlankOrControl(v)) return false;
+  try {
+    const u = new URL(v);
+    return ["http:", "https:"].includes(u.protocol) && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+};
+
+/** An `http(s)` URL, or empty/null for "none" (stored as null). */
+export const optionalHttpUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => v === "" || isHttpUrl(v), {
+    message: "URL harus diawali http:// atau https://, tanpa spasi dan tanpa nama pengguna",
+  })
+  .nullable()
+  .transform((v) => (v ? new URL(v).href : null));
+
+export const memberSchema = z.object({
+  user_id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  added_at: z.string(),
+});
+export const memberListSchema = z.array(memberSchema);
+export const memberParamsSchema = z.object({ id: z.uuid(), userId: z.string().min(1).max(200) });
+export const addMemberBodySchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  name: z.string().trim().min(1).max(100),
+});
+/** What the PM sees after adding a client; the password is shown once, never stored. */
+export const memberGrantSchema = z.object({
+  user_id: z.string(),
+  email: z.string(),
+  name: z.string(),
+  created: z.boolean(),
+  temporary_password: z.string().optional(),
+});
+export type AddMemberBody = z.infer<typeof addMemberBodySchema>;
+export type MemberGrant = z.infer<typeof memberGrantSchema>;
+export type MemberItem = z.infer<typeof memberSchema>;
 
 export const taskSchema = z.object({
   id: z.string(),
@@ -18,6 +69,8 @@ export const taskSchema = z.object({
   due_date: date.nullable(),
   position: z.number(),
   is_internal: z.boolean(),
+  /** `uat`: a finding from a UAT session ("Temuan UAT"). */
+  source: z.enum(TASK_SOURCES).nullable(),
 });
 
 export const milestoneSchema = z.object({
@@ -47,12 +100,20 @@ export const projectListItemSchema = z.object({
   milestone_count: z.number(),
   milestone_done_count: z.number(),
   awaiting_approval_count: z.number(),
+  pm_name: z.string().nullable(),
+  pm_email: z.string().nullable(),
+  pm_phone: z.string().nullable(),
   updated_at: timestamp,
 });
 
 export const projectSchema = projectListItemSchema.extend({
   description: z.string(),
   completed_at: timestamp.nullable(),
+  /** "Lingkungan uji": where the client tries the work. */
+  staging_url: z.string().nullable(),
+  staging_version: z.string().nullable(),
+  /** The Discovery this project came from; null for clients (staff only). */
+  intake_id: z.string().nullable(),
   milestones: z.array(milestoneSchema),
 });
 
@@ -80,7 +141,14 @@ export const listQuerySchema = z.object({
 
 export const idParamsSchema = z.object({ id: z.uuid() });
 
-const projectFields = z.object({
+export const projectFields = z.object({
+  staging_url: optionalHttpUrl,
+  staging_version: z
+    .string()
+    .trim()
+    .max(50)
+    .nullable()
+    .transform((v) => v || null),
   code: z.string().trim().min(1).max(20),
   name: z.string().trim().min(1).max(150),
   description: z.string().max(2000),
@@ -88,6 +156,28 @@ const projectFields = z.object({
   health: z.enum(PROJECT_HEALTHS),
   start_date: date.nullable(),
   target_date: date.nullable(),
+  pm_name: z
+    .string()
+    .trim()
+    .max(100)
+    .nullable()
+    .transform((v) => v || null),
+  pm_email: z
+    .union([z.literal(""), z.email().max(254)])
+    .nullable()
+    .transform((v) => v || null),
+  // Kept as digits in international form so it can build a wa.me link: "0812…" -> "62812…".
+  pm_phone: z
+    .string()
+    .trim()
+    .nullable()
+    .transform((v) => {
+      const digits = (v ?? "").replace(/[\s\-().+]/g, "");
+      return digits.startsWith("0") ? `62${digits.slice(1)}` : digits || null;
+    })
+    .refine((v) => v === null || /^[1-9][0-9]{7,14}$/.test(v), {
+      message: "Nomor WhatsApp tidak valid",
+    }),
 });
 
 const targetNotBeforeStart = (v: { start_date?: string | null; target_date?: string | null }) =>
@@ -100,8 +190,24 @@ const dateOrder = {
 export const createBodySchema = projectFields
   .partial()
   .required({ code: true, name: true })
+  .extend({ template_id: z.enum(PROJECT_TEMPLATE_IDS).optional() })
   .refine(targetNotBeforeStart, dateOrder);
 export const updateBodySchema = projectFields.partial().refine(targetNotBeforeStart, dateOrder);
+
+export const projectTemplateListSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    milestones: z.array(
+      z.object({
+        title: z.string(),
+        description: z.string(),
+        task_count: z.number(),
+      })
+    ),
+  })
+);
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export type TaskItem = z.infer<typeof taskSchema>;
@@ -112,3 +218,4 @@ export type ProjectSummary = z.infer<typeof projectSummarySchema>;
 export type ListQuery = z.infer<typeof listQuerySchema>;
 export type CreateBody = z.infer<typeof createBodySchema>;
 export type UpdateBody = z.infer<typeof updateBodySchema>;
+export type ProjectTemplateList = z.infer<typeof projectTemplateListSchema>;

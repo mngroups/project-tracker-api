@@ -37,6 +37,14 @@ export const envSchema = z
     AUTH_ORG_HINT: z.string().min(1).optional(),
     AUTH_POST_LOGOUT_REDIRECT_URI: z.url().optional(),
 
+    // Service-to-service provisioning of client accounts (client_credentials). The id and
+    // secret default to AUTH_CLIENT_ID / AUTH_CLIENT_SECRET; the admin base URL to the issuer's origin.
+    AUTH_SERVICE_CLIENT_ID: z.string().min(1).optional(),
+    AUTH_SERVICE_CLIENT_SECRET: z.string().min(1).optional(),
+    AUTH_ADMIN_BASE_URL: z.url().optional(),
+    // Role name given to provisioned clients in the central auth service.
+    CLIENT_ROLE_NAME: z.string().min(1).default("Client"),
+
     CORS_ORIGINS: list(),
     // Behind a proxy that sets X-Forwarded-For (load balancer, Vercel), so `request.ip`
     // is the real client for anonymous rate limiting.
@@ -46,6 +54,9 @@ export const envSchema = z
       .transform((value) => value === "true"),
     RATE_LIMIT_MAX: int(300),
     LOGIN_RATE_LIMIT_MAX: int(10),
+
+    // Bearer secret Vercel Cron sends to /internal/cron/*.
+    CRON_SECRET: z.string().min(16),
 
     S3_BUCKET: z.string().min(1),
     S3_REGION: z.string().min(1),

@@ -11,7 +11,23 @@ export type Caller = {
   orgId: string;
   canSeeInternal: boolean;
   canManage: boolean;
+  /** May open "Calon project" (project.intake:manage): gates links to an intake. */
+  canManageIntakes: boolean;
+  /** `org`: sees every project of the org; `member`: only projects they are a member of. */
+  scope: "org" | "member";
+  /** Display label of the caller's role, e.g. for the activity feed and notes. */
+  roleLabel: string;
 };
+
+/** Role label from permissions; first match wins. `project:all` grants everything. */
+export function roleLabelOf(permissions: readonly string[]): string {
+  const granted = new Set(permissions);
+  if (isGranted(granted, PERMISSIONS.manage)) return "Project Manager";
+  if (isGranted(granted, PERMISSIONS.internalView)) return "Tim";
+  if (isGranted(granted, PERMISSIONS.intakeManage)) return "Marketing";
+  if (isGranted(granted, PERMISSIONS.milestoneApprove)) return "Klien";
+  return "Anggota";
+}
 
 /** Every query is scoped to `orgId`: never read or write outside it. */
 export function callerOf(user: AuthUser | null | undefined): Caller {
@@ -24,6 +40,14 @@ export function callerOf(user: AuthUser | null | undefined): Caller {
       (typeof name === "string" && name) || (typeof username === "string" && username) || user.id,
     orgId: user.orgId,
     canManage,
+    canManageIntakes: isGranted(user.permissions, PERMISSIONS.intakeManage),
+    roleLabel: roleLabelOf([...user.permissions]),
+    scope:
+      canManage ||
+      isGranted(user.permissions, PERMISSIONS.internalView) ||
+      isGranted(user.permissions, PERMISSIONS.intakeManage)
+        ? "org"
+        : "member",
     canSeeInternal: canManage || isGranted(user.permissions, PERMISSIONS.internalView),
   };
 }

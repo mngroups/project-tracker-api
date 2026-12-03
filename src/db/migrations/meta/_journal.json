@@ -8,6 +8,69 @@
       "when": 1795249011516,
       "tag": "0000_broad_moon_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796117103587,
+      "tag": "0001_striped_paladin",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796117245975,
+      "tag": "0002_greedy_cloak",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796200224484,
+      "tag": "0003_flowery_gideon",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796204243496,
+      "tag": "0004_strong_master_mold",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796204998880,
+      "tag": "0005_keen_jackpot",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796221302998,
+      "tag": "0006_volatile_elektra",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796221305940,
+      "tag": "0007_intake_answers_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796221315789,
+      "tag": "0008_tense_owl",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796222036133,
+      "tag": "0009_daily_ben_parker",
+      "breakpoints": true
     }
   ]
 }

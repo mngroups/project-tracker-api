@@ -5,6 +5,7 @@ export const CLIENT_ID = "project-tracker";
 export const ORG_A = "00000000-0000-4000-8000-00000000000a";
 export const ORG_B = "00000000-0000-4000-8000-00000000000b";
 export const CLIENT_SECRET = "dev-secret";
+export const CRON_TEST_SECRET = "cron-test-secret-0123456789";
 export const REDIRECT = "http://localhost:3000/auth/callback";
 
 export async function startTestIssuer(): Promise<DevIssuer> {
@@ -33,6 +34,7 @@ export function testEnv(issuer: string, overrides: Record<string, string> = {}):
     AUTH_ISSUER: issuer,
     AUTH_CLIENT_ID: CLIENT_ID,
     AUTH_CLIENT_SECRET: CLIENT_SECRET,
+    CRON_SECRET: CRON_TEST_SECRET,
     S3_BUCKET: "monexa-test",
     S3_REGION: "us-east-1",
     S3_ACCESS_KEY_ID: "test",
@@ -60,3 +62,69 @@ export const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 /** A database stand-in whose health query succeeds. */
 export const okDb = { execute: async () => ({ rows: [] }) };
+
+/** Makes `userId` a member of the project (what a client needs to see it). Idempotent. */
+export async function addMember(
+  db: import("../db/client.js").Db,
+  projectId: string,
+  userId: string,
+  orgId: string = ORG_A
+): Promise<void> {
+  const { createProjectsRepository } = await import("../features/projects/repository.js");
+  await createProjectsRepository(db).addMember(orgId, projectId, {
+    userId,
+    name: userId,
+    email: `${userId}@example.test`,
+    addedBy: "test",
+  });
+}
+
+/** A provisioner stand-in: records calls, answers deterministically, can be told to fail. */
+export function fakeProvisioner() {
+  const calls: { orgId: string; email: string; name: string }[] = [];
+  const state: { fail: import("../integrations/auth-provisioning.js").ProvisioningError | null } = {
+    fail: null,
+  };
+  return {
+    calls,
+    state,
+    provisionClient: async (input: { orgId: string; email: string; name: string }) => {
+      calls.push(input);
+      if (state.fail) throw state.fail;
+      return {
+        user_id: `u-${input.email}`,
+        email: input.email,
+        name: input.name,
+        created: true,
+        temporary_password: "Sementara-1234",
+      };
+    },
+  };
+}
+
+/** `presignerFor` stand-in: keys follow the real shape `${prefix}/${uuid}/${filename}`. */
+export function fakePresignerFor() {
+  let n = 0;
+  const prefixes: string[] = [];
+  const factory = (keyPrefix: string) => {
+    prefixes.push(keyPrefix);
+    return {
+      presign: async (p: { filename: string }) => {
+        const uuid = `up-${++n}`;
+        return {
+          upload_uuid: uuid,
+          s3_key: `${keyPrefix}/${uuid}/${p.filename}`,
+          presign_url: "https://s3.test/bucket",
+          fields: { key: `${keyPrefix}/${uuid}/${p.filename}` },
+        };
+      },
+      stat: async (key: string) =>
+        key.includes("missing") ? null : { size: 1234, contentType: "application/pdf" },
+      presignDownload: async (p: { key: string }) => ({
+        url: `https://s3.test/${p.key}`,
+        expires_in: 300,
+      }),
+    };
+  };
+  return Object.assign(factory, { prefixes });
+}

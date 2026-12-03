@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createTestDb } from "../../../__tests__/db.js";
 import {
+  addMember,
   bearer,
   ORG_A,
   ORG_B,
@@ -51,6 +52,9 @@ const feListItem = z.object({
   milestone_count: z.number(),
   milestone_done_count: z.number(),
   awaiting_approval_count: z.number(),
+  pm_name: z.string().nullable(),
+  pm_email: z.string().nullable(),
+  pm_phone: z.string().nullable(),
   updated_at: z.string(),
 });
 const feProject = feListItem.extend({
@@ -99,6 +103,7 @@ const patch = (token: string, id: string, payload: Record<string, unknown>) =>
 
 async function makeProject(payload: Record<string, unknown> = {}): Promise<string> {
   const res = await create(pm, { code: "PRJ-1", name: "Website", ...payload });
+  await addMember(db, res.json().data.id, "user-1");
   return res.json().data.id;
 }
 
@@ -117,6 +122,38 @@ describe("projects routes", () => {
     });
   });
 
+  it("stores the PM name: returned in detail and list, patched, blanked to null, max 100", async () => {
+    const id = await makeProject({ pm_name: "  Rina Novita  " });
+    expect((await get(pm, `/v1/projects/${id}`)).json().data.pm_name).toBe("Rina Novita");
+    expect(feList.parse((await get(pm, "/v1/projects")).json().data).items[0]?.pm_name).toBe(
+      "Rina Novita"
+    );
+    expect((await patch(pm, id, { pm_name: "Budi" })).json().data.pm_name).toBe("Budi");
+    expect((await patch(pm, id, { pm_name: "" })).json().data.pm_name).toBeNull();
+    await patch(pm, id, { pm_name: "Budi" });
+    expect((await patch(pm, id, { pm_name: null })).json().data.pm_name).toBeNull();
+    expect((await patch(pm, id, { pm_name: "x".repeat(101) })).statusCode).toBe(422);
+    expect(
+      (await create(pm, { code: "P2", name: "n", pm_name: "" })).json().data.pm_name
+    ).toBeNull();
+    expect((await create(pm, { code: "P3", name: "n" })).json().data.pm_name).toBeNull();
+  });
+
+  it("stores the PM contact: phone normalised to international digits, blanks to null", async () => {
+    const id = await makeProject({ pm_email: "rina@flowkind.id", pm_phone: "0812-3456-7890" });
+    const data = (await get(pm, `/v1/projects/${id}`)).json().data;
+    expect(data).toMatchObject({ pm_email: "rina@flowkind.id", pm_phone: "6281234567890" });
+    expect((await patch(pm, id, { pm_phone: "+62 811 222 333" })).json().data.pm_phone).toBe(
+      "62811222333"
+    );
+    expect((await patch(pm, id, { pm_email: "", pm_phone: "" })).json().data).toMatchObject({
+      pm_email: null,
+      pm_phone: null,
+    });
+    expect((await patch(pm, id, { pm_email: "bukan-email" })).statusCode).toBe(422);
+    expect((await patch(pm, id, { pm_phone: "12" })).statusCode).toBe(422);
+  });
+
   it("rejects a duplicate code with 409 and a target before the start with 422", async () => {
     await makeProject();
     const dup = await create(pm, { code: "PRJ-1", name: "Lain" });
@@ -133,6 +170,55 @@ describe("projects routes", () => {
     expect((await patch(pm, id, { target_date: "2026-05-01" })).statusCode).toBe(422);
     const other = await makeProject({ code: "PRJ-4" });
     expect((await patch(pm, other, { code: "PRJ-1" })).statusCode).toBe(409);
+  });
+
+  it("lists the built-in templates to managers only", async () => {
+    const res = await get(pm, "/v1/project-templates");
+    expect(res.statusCode).toBe(200);
+    const app_ = res.json().data.find((t: { id: string }) => t.id === "pengembangan-aplikasi");
+    expect(app_.milestones.map((m: { title: string }) => m.title)).toEqual([
+      "Discovery",
+      "Desain UI & Prototipe",
+      "Pengembangan",
+      "Uji & Peluncuran",
+    ]);
+    expect(app_.milestones[0].task_count).toBe(4);
+    expect((await get(client, "/v1/project-templates")).statusCode).toBe(403);
+  });
+
+  it("copies a template's milestones and tasks into a new project", async () => {
+    const res = await create(pm, { code: "PRJ-1", name: "Portal", template_id: "website" });
+    expect(res.statusCode).toBe(201);
+    const data = feProject.parse(res.json().data);
+    expect(data.milestones.map((m) => [m.title, m.position, m.status, m.due_date])).toEqual([
+      ["Perencanaan", 0, "pending", null],
+      ["Desain", 1, "pending", null],
+      ["Pengembangan & Konten", 2, "pending", null],
+      ["Peluncuran", 3, "pending", null],
+    ]);
+    const dev = data.milestones[2];
+    expect(dev?.description).toBe("Membangun halaman dan mengisi konten.");
+    expect(dev?.tasks.map((t) => [t.title, t.position, t.status, t.is_internal])).toEqual([
+      ["Pengembangan halaman", 0, "todo", false],
+      ["Input konten", 1, "todo", false],
+      ["Optimasi SEO dasar", 2, "todo", false],
+      ["Uji kecepatan dan tampilan mobile", 3, "todo", true],
+    ]);
+    // Template rows are scoped like any other: the client never sees the internal ones.
+    await addMember(db, data.id, "user-1");
+    const seen = (await get(client, `/v1/projects/${data.id}`)).json().data;
+    expect(seen.milestones[2].tasks).toHaveLength(3);
+  });
+
+  it("rejects an unknown template and leaves nothing behind on a duplicate code", async () => {
+    expect((await create(pm, { code: "PRJ-1", name: "x", template_id: "nope" })).statusCode).toBe(
+      422
+    );
+    await makeProject();
+    const dup = await create(pm, { code: "PRJ-1", name: "y", template_id: "website" });
+    expect(dup.statusCode).toBe(409);
+    expect(await db.select().from(milestones)).toHaveLength(0);
+    expect(await db.select().from(tasks)).toHaveLength(0);
   });
 
   it("forbids clients from managing and users without an org from anything", async () => {
@@ -162,7 +248,7 @@ describe("projects routes", () => {
     expect((await get(pm, "/v1/projects/not-a-uuid")).statusCode).toBe(422);
   });
 
-  it("never leaks internal tasks into a client's progress, counts or lists", async () => {
+  it("never leaks internal tasks to a client; progress is the client's number for everyone", async () => {
     const id = await makeProject();
     const [m] = await db
       .insert(milestones)
@@ -175,8 +261,8 @@ describe("projects routes", () => {
     ]);
 
     const staff = feProject.parse((await get(pm, `/v1/projects/${id}`)).json().data);
-    expect(staff.progress).toBe(50);
-    expect(staff.milestones[0]?.progress).toBe(50);
+    expect(staff.progress).toBe(100);
+    expect(staff.milestones[0]?.progress).toBe(100);
     expect(staff.milestones[0]?.tasks).toHaveLength(2);
 
     const seen = feProject.parse((await get(client, `/v1/projects/${id}`)).json().data);
@@ -185,7 +271,7 @@ describe("projects routes", () => {
     expect(seen.milestones[0]?.tasks).toHaveLength(1);
     expect(JSON.stringify(seen)).not.toContain("Rahasia");
 
-    expect(feList.parse((await get(pm, "/v1/projects")).json().data).items[0]?.progress).toBe(50);
+    expect(feList.parse((await get(pm, "/v1/projects")).json().data).items[0]?.progress).toBe(100);
     expect(feList.parse((await get(client, "/v1/projects")).json().data).items[0]?.progress).toBe(
       100
     );
