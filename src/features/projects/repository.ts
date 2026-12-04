@@ -36,14 +36,43 @@ export type ProjectWithCounts = ProjectRow & {
   awaitingCount: number;
 };
 
-/**
- * Inserts a project with its template milestones and tasks using the given executor, so a caller
- * can include it in a larger transaction (a bare `db` is not atomic: pass a transaction).
- */
-export async function insertProjectTree(
+/** Project codes read `PRJ-<year>-<number>`, numbered per org and per year. */
+const CODE_PREFIX = "PRJ";
+/** The year of a new code follows the business's clock, not the server's (UTC). */
+const CODE_TIME_ZONE = "Asia/Jakarta";
+/** Concurrent creates can pick the same number; the loser retries with the next one. */
+const CODE_ATTEMPTS = 5;
+
+export type NewProject = Omit<typeof projects.$inferInsert, "code">;
+
+/** The year a project created at `now` is numbered in, e.g. "2026". */
+export function projectCodeYear(now: Date): string {
+  return new Intl.DateTimeFormat("en", { timeZone: CODE_TIME_ZONE, year: "numeric" }).format(now);
+}
+
+/** `PRJ-2026-001`; past 999 the number simply grows (`PRJ-2026-1000`). */
+export function formatProjectCode(year: string, n: number): string {
+  return `${CODE_PREFIX}-${year}-${String(n).padStart(3, "0")}`;
+}
+
+/** The org's next free code for `year`. Codes in any other shape are ignored. */
+async function nextProjectCode(tx: Db, orgId: string, year: string): Promise<string> {
+  const prefix = `${CODE_PREFIX}-${year}-`;
+  const [row] = await tx
+    .select({
+      max: sql<
+        string | null
+      >`max(cast(substring(${projects.code}, ${prefix.length + 1}::int) as integer))`,
+    })
+    .from(projects)
+    .where(and(eq(projects.orgId, orgId), sql`${projects.code} ~ ${`^${prefix}[0-9]{1,9}$`}`));
+  return formatProjectCode(year, Number(row?.max ?? 0) + 1);
+}
+
+async function insertTree(
   tx: Db,
   values: typeof projects.$inferInsert,
-  plan: readonly TemplateMilestone[] = []
+  plan: readonly TemplateMilestone[]
 ): Promise<ProjectRow> {
   const [row] = await tx.insert(projects).values(values).returning();
   const project = row as ProjectRow;
@@ -71,6 +100,30 @@ export async function insertProjectTree(
     );
   }
   return project;
+}
+
+/**
+ * Inserts a project under the org's next code (see `formatProjectCode`) with its template
+ * milestones and tasks, using the given executor so a caller can include it in a larger
+ * transaction (a bare `db` is not atomic: pass a transaction). Each attempt runs in a savepoint,
+ * so a code taken by a concurrent create is retried without aborting the caller's transaction.
+ */
+export async function insertProjectTree(
+  tx: Db,
+  values: NewProject,
+  plan: readonly TemplateMilestone[] = [],
+  now: Date = new Date()
+): Promise<ProjectRow> {
+  const year = projectCodeYear(now);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await tx.transaction(async (sp) =>
+        insertTree(sp, { ...values, code: await nextProjectCode(sp, values.orgId, year) }, plan)
+      );
+    } catch (err) {
+      if (attempt >= CODE_ATTEMPTS || !isUniqueViolation(err)) throw err;
+    }
+  }
 }
 
 const num = (e: SQL) => e.mapWith(Number);
@@ -257,10 +310,7 @@ export function createProjectsRepository(db: Db) {
     },
 
     /** The project plus its template milestones and tasks, all or nothing. */
-    async insert(
-      values: typeof projects.$inferInsert,
-      plan: readonly TemplateMilestone[] = []
-    ): Promise<ProjectRow> {
+    async insert(values: NewProject, plan: readonly TemplateMilestone[] = []): Promise<ProjectRow> {
       return db.transaction((tx) => insertProjectTree(tx, values, plan));
     },
 

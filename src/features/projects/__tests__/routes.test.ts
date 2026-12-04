@@ -14,6 +14,7 @@ import {
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { milestones, tasks } from "../../../db/schema/index.js";
+import { projectCodeYear } from "../repository.js";
 
 // Copies of the FE contract (spec "API" section; Task 8 defines the same shapes).
 const feTask = z.object({
@@ -102,14 +103,14 @@ const patch = (token: string, id: string, payload: Record<string, unknown>) =>
   app.inject({ method: "PATCH", url: `/v1/projects/${id}`, headers: bearer(token), payload });
 
 async function makeProject(payload: Record<string, unknown> = {}): Promise<string> {
-  const res = await create(pm, { code: "PRJ-1", name: "Website", ...payload });
+  const res = await create(pm, { name: "Website", ...payload });
   await addMember(db, res.json().data.id, "user-1");
   return res.json().data.id;
 }
 
 describe("projects routes", () => {
   it("creates a project with defaults in the FE's shape", async () => {
-    const res = await create(pm, { code: "PRJ-1", name: "Website" });
+    const res = await create(pm, { name: "Website" });
     expect(res.statusCode).toBe(201);
     const data = feProject.parse(res.json().data);
     expect(data).toMatchObject({
@@ -133,10 +134,8 @@ describe("projects routes", () => {
     await patch(pm, id, { pm_name: "Budi" });
     expect((await patch(pm, id, { pm_name: null })).json().data.pm_name).toBeNull();
     expect((await patch(pm, id, { pm_name: "x".repeat(101) })).statusCode).toBe(422);
-    expect(
-      (await create(pm, { code: "P2", name: "n", pm_name: "" })).json().data.pm_name
-    ).toBeNull();
-    expect((await create(pm, { code: "P3", name: "n" })).json().data.pm_name).toBeNull();
+    expect((await create(pm, { name: "n", pm_name: "" })).json().data.pm_name).toBeNull();
+    expect((await create(pm, { name: "n" })).json().data.pm_name).toBeNull();
   });
 
   it("stores the PM contact: phone normalised to international digits, blanks to null", async () => {
@@ -154,22 +153,27 @@ describe("projects routes", () => {
     expect((await patch(pm, id, { pm_phone: "12" })).statusCode).toBe(422);
   });
 
-  it("rejects a duplicate code with 409 and a target before the start with 422", async () => {
-    await makeProject();
-    const dup = await create(pm, { code: "PRJ-1", name: "Lain" });
-    expect(dup.statusCode).toBe(409);
-    expect(dup.json().message).toBe("Kode project sudah dipakai");
+  it("numbers codes per org and year and ignores a code sent by the caller", async () => {
+    const year = projectCodeYear(new Date());
+    const first = (await create(pm, { name: "Satu", code: "MANUAL" })).json().data;
+    expect(first.code).toBe(`PRJ-${year}-001`);
+    expect((await create(pm, { name: "Dua" })).json().data.code).toBe(`PRJ-${year}-002`);
+    expect((await create(otherOrgPm, { name: "Lain" })).json().data.code).toBe(`PRJ-${year}-001`);
+    // A code is fixed once given: an update ignores it.
+    const res = await patch(pm, first.id, { code: "X", name: "Satu lagi" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({ code: `PRJ-${year}-001`, name: "Satu lagi" });
+  });
+
+  it("rejects a target before the start with 422", async () => {
     const bad = await create(pm, {
-      code: "PRJ-2",
       name: "x",
       start_date: "2026-05-02",
       target_date: "2026-05-01",
     });
     expect(bad.statusCode).toBe(422);
-    const id = await makeProject({ code: "PRJ-3", start_date: "2026-05-02" });
+    const id = await makeProject({ start_date: "2026-05-02" });
     expect((await patch(pm, id, { target_date: "2026-05-01" })).statusCode).toBe(422);
-    const other = await makeProject({ code: "PRJ-4" });
-    expect((await patch(pm, other, { code: "PRJ-1" })).statusCode).toBe(409);
   });
 
   it("lists the built-in templates to managers only", async () => {
@@ -187,7 +191,7 @@ describe("projects routes", () => {
   });
 
   it("copies a template's milestones and tasks into a new project", async () => {
-    const res = await create(pm, { code: "PRJ-1", name: "Portal", template_id: "website" });
+    const res = await create(pm, { name: "Portal", template_id: "website" });
     expect(res.statusCode).toBe(201);
     const data = feProject.parse(res.json().data);
     expect(data.milestones.map((m) => [m.title, m.position, m.status, m.due_date])).toEqual([
@@ -210,19 +214,14 @@ describe("projects routes", () => {
     expect(seen.milestones[2].tasks).toHaveLength(3);
   });
 
-  it("rejects an unknown template and leaves nothing behind on a duplicate code", async () => {
-    expect((await create(pm, { code: "PRJ-1", name: "x", template_id: "nope" })).statusCode).toBe(
-      422
-    );
-    await makeProject();
-    const dup = await create(pm, { code: "PRJ-1", name: "y", template_id: "website" });
-    expect(dup.statusCode).toBe(409);
+  it("rejects an unknown template and leaves nothing behind", async () => {
+    expect((await create(pm, { name: "x", template_id: "nope" })).statusCode).toBe(422);
     expect(await db.select().from(milestones)).toHaveLength(0);
     expect(await db.select().from(tasks)).toHaveLength(0);
   });
 
   it("forbids clients from managing and users without an org from anything", async () => {
-    expect((await create(client, { code: "X", name: "x" })).statusCode).toBe(403);
+    expect((await create(client, { name: "x" })).statusCode).toBe(403);
     expect((await get(noOrg, "/v1/projects")).statusCode).toBe(403);
     expect((await app.inject({ url: "/v1/projects" })).statusCode).toBe(401);
   });
@@ -300,14 +299,14 @@ describe("projects routes", () => {
   });
 
   it("searches by code or name, filters by health and status, and paginates", async () => {
-    await makeProject({ code: "PRJ-1", name: "Website" });
-    await makeProject({ code: "ABC-2", name: "Aplikasi", health: "at_risk" });
-    const codes = async (q: string) =>
-      feList.parse((await get(pm, `/v1/projects${q}`)).json().data).items.map((i) => i.code);
-    expect(await codes("?search=prj")).toEqual(["PRJ-1"]);
-    expect(await codes("?search=aplik")).toEqual(["ABC-2"]);
-    expect(await codes("?health=at_risk")).toEqual(["ABC-2"]);
-    expect(await codes("?status=completed")).toEqual([]);
+    await makeProject({ name: "Website" });
+    await makeProject({ name: "Aplikasi", health: "at_risk" });
+    const names = async (q: string) =>
+      feList.parse((await get(pm, `/v1/projects${q}`)).json().data).items.map((i) => i.name);
+    expect(await names(`?search=${projectCodeYear(new Date())}-001`)).toEqual(["Website"]);
+    expect(await names("?search=aplik")).toEqual(["Aplikasi"]);
+    expect(await names("?health=at_risk")).toEqual(["Aplikasi"]);
+    expect(await names("?status=completed")).toEqual([]);
     const page2 = (await get(pm, "/v1/projects?page=2&page_size=1")).json().data;
     expect(page2.items).toHaveLength(1);
     expect(page2.total).toBe(2);
@@ -317,20 +316,20 @@ describe("projects routes", () => {
   it("flags overdue projects against today (UTC)", async () => {
     const day = (offset: number) =>
       new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-    await makeProject({ code: "LATE", target_date: day(-1) });
-    await makeProject({ code: "OK", target_date: day(0) });
+    await makeProject({ name: "LATE", target_date: day(-1) });
+    await makeProject({ name: "OK", target_date: day(0) });
     const items = feList.parse((await get(pm, "/v1/projects")).json().data).items;
-    expect(Object.fromEntries(items.map((i) => [i.code, i.is_overdue]))).toEqual({
+    expect(Object.fromEntries(items.map((i) => [i.name, i.is_overdue]))).toEqual({
       LATE: true,
       OK: false,
     });
   });
 
   it("summarises projects, excluding completed ones from health counts", async () => {
-    await makeProject({ code: "A", health: "on_track" });
-    await makeProject({ code: "B", health: "at_risk" });
-    await makeProject({ code: "C", health: "off_track", status: "completed" });
-    const id = await makeProject({ code: "D" });
+    await makeProject({ name: "A", health: "on_track" });
+    await makeProject({ name: "B", health: "at_risk" });
+    await makeProject({ name: "C", health: "off_track", status: "completed" });
+    const id = await makeProject({ name: "D" });
     await db.insert(milestones).values({
       orgId: ORG_A,
       projectId: id,

@@ -20,6 +20,7 @@ import {
   projects,
 } from "../../../db/schema/index.js";
 import { ProvisioningError } from "../../../integrations/auth-provisioning.js";
+import { projectCodeYear } from "../../projects/repository.js";
 import { formFor } from "../forms/index.js";
 import { buildDescription } from "../service.js";
 import { submitBody } from "./fixtures.js";
@@ -81,7 +82,7 @@ async function submitted(overrides: Record<string, unknown> = {}, token = pm): P
   const res = await anon("POST", `/v1/intake/${t}/submit`, submitBody(overrides));
   return res.json().data.id;
 }
-const approveBody = { code: "PRJ-1", name: "Portal Pelanggan" };
+const approveBody = { name: "Portal Pelanggan" };
 
 describe("permissions", () => {
   it("a client (view only) is refused on every manage route", async () => {
@@ -352,7 +353,7 @@ describe("approve", () => {
 
     const project = (await call(pm, "GET", `/v1/projects/${data.project_id}`)).json().data;
     expect(project).toMatchObject({
-      code: "PRJ-1",
+      code: `PRJ-${projectCodeYear(new Date())}-001`,
       name: "Portal Pelanggan",
       status: "planning",
       pm_phone: "6281234567890",
@@ -409,10 +410,9 @@ describe("approve", () => {
     expect(await intakeIdOf(tim)).toBeNull();
     expect(await intakeIdOf(marketing)).toBe(id);
     expect(await intakeIdOf(pm)).toBe(id);
-    expect(
-      (await call(pm, "POST", `/v1/intakes/${id}/approve`, { code: "PRJ-2", name: "Lagi" }))
-        .statusCode
-    ).toBe(409);
+    expect((await call(pm, "POST", `/v1/intakes/${id}/approve`, { name: "Lagi" })).statusCode).toBe(
+      409
+    );
   });
 
   it("pre-selects the template from the services and creates branding/interior milestones", async () => {
@@ -430,7 +430,6 @@ describe("approve", () => {
     expect(d.answers.web_platform).toBeUndefined();
     const titles = async (template_id: string, code: string) => {
       const res = await call(pm, "POST", `/v1/intakes/${id}/approve`, {
-        code,
         name: code,
         template_id,
         create_client_account: false,
@@ -454,7 +453,6 @@ describe("approve", () => {
       "interior"
     );
     const r2 = await call(pm, "POST", `/v1/intakes/${id2}/approve`, {
-      code: "IN-1",
       name: "IN",
       template_id: "interior",
       create_client_account: false,
@@ -496,28 +494,18 @@ describe("approve", () => {
     expect((await db.select().from(projects))[0]?.description).toContain("Ringkasan Discovery");
   });
 
-  it("a duplicate code answers 409 and leaves the intake submitted with nothing written", async () => {
-    await call(pm, "POST", "/v1/projects", { code: "PRJ-1", name: "Sudah ada" });
+  it("numbers the new project after the org's existing ones", async () => {
+    const year = projectCodeYear(new Date());
+    await call(pm, "POST", "/v1/projects", { name: "Sudah ada" });
     const id = await submitted();
     const res = await call(pm, "POST", `/v1/intakes/${id}/approve`, {
       ...approveBody,
-      template_id: "website",
+      code: "MANUAL",
+      create_client_account: false,
     });
-    expect(res.statusCode).toBe(409);
-    expect(res.json().message).toBe("Kode project sudah dipakai");
-    expect((await db.select().from(intakes))[0]).toMatchObject({
-      status: "submitted",
-      projectId: null,
-      decidedBy: null,
-    });
-    expect(await db.select().from(projects)).toHaveLength(1);
-    expect(await db.select().from(attachments)).toHaveLength(0);
-    expect(prov.calls).toHaveLength(0);
-    // Retrying with a free code works.
-    expect(
-      (await call(pm, "POST", `/v1/intakes/${id}/approve`, { code: "PRJ-2", name: "Baru" }))
-        .statusCode
-    ).toBe(200);
+    expect(res.statusCode).toBe(200);
+    const project = (await call(pm, "GET", `/v1/projects/${res.json().data.project_id}`)).json();
+    expect(project.data.code).toBe(`PRJ-${year}-002`);
   });
 
   it("keeps the project when provisioning fails and reports the reason", async () => {
@@ -549,7 +537,7 @@ describe("approve", () => {
 
   it("validates the approve body and is org-scoped", async () => {
     const id = await submitted();
-    expect((await call(pm, "POST", `/v1/intakes/${id}/approve`, { name: "x" })).statusCode).toBe(
+    expect((await call(pm, "POST", `/v1/intakes/${id}/approve`, { name: "" })).statusCode).toBe(
       422
     );
     expect(

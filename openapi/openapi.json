@@ -1247,11 +1247,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "code": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 20
-                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -1311,7 +1306,6 @@
                   }
                 },
                 "required": [
-                  "code",
                   "name"
                 ]
               }
@@ -2616,11 +2610,6 @@
                     "type": "string",
                     "maxLength": 50
                   },
-                  "code": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 20
-                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -2698,7 +2687,6 @@
                   }
                 },
                 "required": [
-                  "code",
                   "name"
                 ]
               }
@@ -3464,11 +3452,6 @@
                     "nullable": true,
                     "type": "string",
                     "maxLength": 50
-                  },
-                  "code": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 20
                   },
                   "name": {
                     "type": "string",

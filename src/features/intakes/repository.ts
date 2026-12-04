@@ -11,9 +11,8 @@ import {
   intakeLinks,
   intakes,
   type ProjectRow,
-  type projects,
 } from "../../db/schema/index.js";
-import { insertProjectTree } from "../projects/repository.js";
+import { insertProjectTree, type NewProject } from "../projects/repository.js";
 import type { TemplateMilestone } from "../projects/templates.js";
 
 /** 32 random bytes, base64url. Only the hash is stored. */
@@ -39,7 +38,7 @@ export type ApproveInput = {
   orgId: string;
   intakeId: string;
   caller: { userId: string; userName: string; roleLabel: string };
-  project: typeof projects.$inferInsert;
+  project: NewProject;
   plan: readonly TemplateMilestone[];
 };
 
@@ -371,9 +370,8 @@ export function createIntakesRepository(db: Db) {
 
     /**
      * One transaction: claim the intake (submitted -> approved), create the project with its
-     * template, copy the intake's files onto it, link the intake and record the activity. A
-     * duplicate project code throws a unique violation and rolls everything back, the intake
-     * included. `null` when the intake was not (or no longer) submitted.
+     * template and its generated code, copy the intake's files onto it, link the intake and record
+     * the activity. Any failure rolls everything back, the intake included. `null` when the intake was not (or no longer) submitted.
      */
     async approve(input: ApproveInput): Promise<{ project: ProjectRow; intake: IntakeRow } | null> {
       const { orgId, intakeId, caller } = input;

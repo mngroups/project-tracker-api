@@ -27,7 +27,7 @@ import { findTemplate, PROJECT_TEMPLATES } from "./templates.js";
 
 export const MESSAGES = {
   notFound: "Data tidak ditemukan",
-  duplicateCode: "Kode project sudah dipakai",
+  codeConflict: "Gagal membuat kode project karena bentrok dengan project lain. Coba lagi.",
   dateOrder: "Tanggal target tidak boleh sebelum tanggal mulai",
   provisioningFailed: "Gagal membuat akun klien, coba lagi",
 } as const;
@@ -129,7 +129,6 @@ export function createProjectsService(
   }
 
   const values = (body: UpdateBody) => ({
-    ...(body.code !== undefined && { code: body.code }),
     ...(body.name !== undefined && { name: body.name }),
     ...(body.description !== undefined && { description: body.description }),
     ...(body.status !== undefined && { status: body.status }),
@@ -242,7 +241,6 @@ export function createProjectsService(
         const row = await repo.insert(
           {
             ...values(body),
-            code: body.code,
             name: body.name,
             orgId: caller.orgId,
             createdBy: caller.userId,
@@ -252,7 +250,7 @@ export function createProjectsService(
         );
         return await detail(caller, row);
       } catch (err) {
-        if (isUniqueViolation(err)) throw new AppError(409, MESSAGES.duplicateCode);
+        if (isUniqueViolation(err)) throw new AppError(409, MESSAGES.codeConflict);
         throw err;
       }
     },
@@ -269,23 +267,18 @@ export function createProjectsService(
           : {
               completedAt: body.status !== "completed" ? null : (current.completedAt ?? new Date()),
             };
-      try {
-        const row = await repo.update(caller.orgId, id, { ...values(body), ...completedAt });
-        if (!row) throw new AppError(404, MESSAGES.notFound);
-        const changes = [
-          ["project_status_changed", current.status, row.status],
-          ["project_health_changed", current.health, row.health],
-          ["target_date_changed", current.targetDate, row.targetDate],
-        ] as const;
-        for (const [type, from, to] of changes) {
-          if (from !== to)
-            await activity.record(caller, { projectId: id, type, payload: { from, to } });
-        }
-        return await detail(caller, row);
-      } catch (err) {
-        if (isUniqueViolation(err)) throw new AppError(409, MESSAGES.duplicateCode);
-        throw err;
+      const row = await repo.update(caller.orgId, id, { ...values(body), ...completedAt });
+      if (!row) throw new AppError(404, MESSAGES.notFound);
+      const changes = [
+        ["project_status_changed", current.status, row.status],
+        ["project_health_changed", current.health, row.health],
+        ["target_date_changed", current.targetDate, row.targetDate],
+      ] as const;
+      for (const [type, from, to] of changes) {
+        if (from !== to)
+          await activity.record(caller, { projectId: id, type, payload: { from, to } });
       }
+      return await detail(caller, row);
     },
 
     async archive(caller: Caller, id: string): Promise<null> {

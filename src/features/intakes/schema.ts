@@ -65,7 +65,6 @@ export const rejectBodySchema = z.object({ reason: required(1000) });
 
 export const approveBodySchema = projectFields
   .pick({
-    code: true,
     name: true,
     pm_name: true,
     pm_email: true,
@@ -74,7 +73,7 @@ export const approveBodySchema = projectFields
     target_date: true,
   })
   .partial()
-  .required({ code: true, name: true })
+  .required({ name: true })
   .extend({
     template_id: z.enum(PROJECT_TEMPLATE_IDS).optional(),
     create_client_account: z.boolean().default(true),

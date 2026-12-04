@@ -1,7 +1,13 @@
 import { createTestDb } from "../../../__tests__/db.js";
 import type { Db } from "../../../db/client.js";
 import { projects } from "../../../db/schema/index.js";
-import { createProjectsRepository, escapeLike } from "../repository.js";
+import {
+  createProjectsRepository,
+  escapeLike,
+  formatProjectCode,
+  insertProjectTree,
+  projectCodeYear,
+} from "../repository.js";
 
 const ORG_A = "00000000-0000-4000-8000-00000000000a";
 const ORG_B = "00000000-0000-4000-8000-00000000000b";
@@ -55,5 +61,48 @@ describe("projects repository", () => {
 describe("escapeLike", () => {
   it("escapes LIKE wildcards and the escape character", () => {
     expect(escapeLike("50%_a\\b")).toBe("50\\%\\_a\\\\b");
+  });
+});
+
+describe("project codes", () => {
+  const values = (orgId: string) => ({ orgId, name: "x", createdBy: "u" });
+  const now = new Date("2026-12-31T18:00:00Z"); // already 2027 in Jakarta
+
+  it("numbers per org and per Jakarta year, skipping codes in other shapes", async () => {
+    expect(projectCodeYear(now)).toBe("2027");
+    expect(formatProjectCode("2027", 1234)).toBe("PRJ-2027-1234");
+    await seed(ORG_A, "PRJ-2027-041");
+    await seed(ORG_A, "PRJ-2026-900");
+    await seed(ORG_A, "PRJ-2027-ABC");
+    await seed(ORG_A, "LAMA-1");
+    expect((await insertProjectTree(db, values(ORG_A), [], now)).code).toBe("PRJ-2027-042");
+    expect((await insertProjectTree(db, values(ORG_B), [], now)).code).toBe("PRJ-2027-001");
+  });
+
+  /** `db` whose first `failures` savepoints throw `error` before running. */
+  function flaky(failures: number, error: unknown): Db {
+    let left = failures;
+    return new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return (fn: Parameters<Db["transaction"]>[0]) => {
+          if (left-- > 0) return Promise.reject(error);
+          return target.transaction(fn);
+        };
+      },
+    });
+  }
+  const taken = { code: "23505" };
+
+  it("retries a code taken by a concurrent create", async () => {
+    const row = await insertProjectTree(flaky(2, taken), values(ORG_A), [], now);
+    expect(row.code).toBe("PRJ-2027-001");
+  });
+
+  it("gives up after five clashes and rethrows anything else at once", async () => {
+    await expect(insertProjectTree(flaky(5, taken), values(ORG_A), [], now)).rejects.toBe(taken);
+    const boom = new Error("boom");
+    await expect(insertProjectTree(flaky(1, boom), values(ORG_A), [], now)).rejects.toBe(boom);
+    expect(await db.select().from(projects)).toHaveLength(0);
   });
 });

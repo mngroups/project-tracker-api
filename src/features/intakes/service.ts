@@ -28,7 +28,7 @@ const DESCRIPTION_MAX = 2000;
 export const MESSAGES_MANAGE = {
   notFound: "Data tidak ditemukan",
   notSubmitted: "Hanya calon project yang sudah dikirim yang bisa diproses",
-  duplicateCode: "Kode project sudah dipakai",
+  codeConflict: "Gagal membuat kode project karena bentrok dengan project lain. Coba lagi.",
   publicLinkConflict: "Link umum sedang diperbarui, coba lagi",
 } as const;
 
@@ -241,7 +241,6 @@ export function createIntakesService(
           caller,
           project: {
             orgId: caller.orgId,
-            code: body.code,
             name: body.name,
             description: buildDescription(formFor(intake.formVersion), intake.answers),
             intakeId: id,
@@ -255,7 +254,7 @@ export function createIntakesService(
           plan: template?.milestones ?? [],
         });
       } catch (err) {
-        if (isUniqueViolation(err)) throw new AppError(409, MESSAGES_MANAGE.duplicateCode);
+        if (isUniqueViolation(err)) throw new AppError(409, MESSAGES_MANAGE.codeConflict);
         throw err;
       }
       // Lost a race with another decision.
