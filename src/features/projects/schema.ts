@@ -149,7 +149,6 @@ export const projectFields = z.object({
     .max(50)
     .nullable()
     .transform((v) => v || null),
-  code: z.string().trim().min(1).max(20),
   name: z.string().trim().min(1).max(150),
   description: z.string().max(2000),
   status: z.enum(PROJECT_STATUSES),
@@ -189,7 +188,7 @@ const dateOrder = {
 
 export const createBodySchema = projectFields
   .partial()
-  .required({ code: true, name: true })
+  .required({ name: true })
   .extend({ template_id: z.enum(PROJECT_TEMPLATE_IDS).optional() })
   .refine(targetNotBeforeStart, dateOrder);
 export const updateBodySchema = projectFields.partial().refine(targetNotBeforeStart, dateOrder);
