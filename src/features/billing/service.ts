@@ -20,6 +20,7 @@ export const MESSAGES = {
   forbidden: "Anda tidak memiliki akses untuk mengatur penagihan",
   noContract: "Isi nilai kontrak terlebih dahulu",
   termLocked: "Termin yang sudah ditagih tidak dapat diubah",
+  fullyBilled: "Seluruh nilai kontrak sudah ditagih",
   milestoneMissing: "Milestone tidak ditemukan",
 } as const;
 
@@ -203,11 +204,14 @@ export function createBillingService(repo: BillingRepository, projects: Projects
         return present(caller, projectId);
       }
       if (project.contractValue === null) throw new AppError(422, MESSAGES.noContract);
-      const drafts = buildTerms(
-        project.contractValue,
-        input,
-        await repo.milestonesOf(caller.orgId, projectId)
-      );
+      // Billed terms stay; the new scheme splits only the rest, so the contract is never
+      // scheduled twice.
+      const billed = (await repo.termsOf(caller.orgId, projectId))
+        .filter((t) => t.status === "invoiced" || t.status === "paid")
+        .reduce((sum, t) => sum + t.amount, 0);
+      const remaining = project.contractValue - billed;
+      if (remaining <= 0) throw new AppError(422, MESSAGES.fullyBilled);
+      const drafts = buildTerms(remaining, input, await repo.milestonesOf(caller.orgId, projectId));
       await repo.replaceScheduledTerms(caller.orgId, projectId, drafts);
       await repo.updateProject(caller.orgId, projectId, {
         paymentScheme: input.scheme,

@@ -126,10 +126,21 @@ describe("project billing", () => {
       .set({ status: "invoiced" })
       .where(eq(paymentTerms.id, terms[0]!.id));
     const billing = await service.applyPreset(pm, projectId, { scheme: "lump_sum", at: "end" });
-    expect(billing.terms.map((t) => [t.label, t.status])).toEqual([
-      ["DP", "invoiced"],
-      ["Pembayaran penuh", "scheduled"],
+    // The new scheme splits only what is not billed yet: 50 jt - 15 jt DP.
+    expect(billing.terms.map((t) => [t.label, t.status, t.amount])).toEqual([
+      ["DP", "invoiced", 15_000_000],
+      ["Pembayaran penuh", "scheduled", 35_000_000],
     ]);
+    expect(billing.sum_matches).toBe(true);
+  });
+
+  it("refuses a new scheme once the whole contract is billed", async () => {
+    await service.putProjectBilling(pm, projectId, BILLING);
+    await service.applyPreset(pm, projectId, { scheme: "lump_sum", at: "start" });
+    await db.update(paymentTerms).set({ status: "paid" });
+    await expect(
+      service.applyPreset(pm, projectId, { scheme: "lump_sum", at: "end" })
+    ).rejects.toMatchObject({ code: 422, message: "Seluruh nilai kontrak sudah ditagih" });
   });
 
   it("adds a manual term at the end", async () => {
