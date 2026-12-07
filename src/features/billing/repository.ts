@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, ne, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type BillingProfileRow,
@@ -48,8 +48,10 @@ export type NewPayment = Omit<
   "id" | "orgId" | "invoiceId" | "createdAt"
 >;
 
+// Fully qualified: in a single-table select Drizzle prints `${invoices.id}` as a bare "id",
+// which inside this subquery would bind to invoice_payments.id.
 const settledSql =
-  sql<number>`coalesce((select sum(${invoicePayments.amountReceived} + ${invoicePayments.pph23Withheld}) from ${invoicePayments} where ${invoicePayments.invoiceId} = ${invoices.id}), 0)::bigint`.mapWith(
+  sql<number>`coalesce((select sum(p.amount_received + p.pph23_withheld) from invoice_payments p where p.invoice_id = "invoices"."id"), 0)::bigint`.mapWith(
     Number
   );
 
@@ -362,6 +364,59 @@ export function createBillingRepository(db: Db) {
           .returning();
         return row ?? null;
       });
+    },
+
+    /** Scheduled terms of a project with one trigger, or linked to one milestone. */
+    scheduledTerms(
+      orgId: string,
+      where: { projectId: string; trigger: PaymentTermRow["trigger"] } | { milestoneId: string }
+    ): Promise<PaymentTermRow[]> {
+      return db
+        .select()
+        .from(paymentTerms)
+        .where(
+          and(
+            eq(paymentTerms.orgId, orgId),
+            eq(paymentTerms.status, "scheduled"),
+            "milestoneId" in where
+              ? eq(paymentTerms.milestoneId, where.milestoneId)
+              : and(
+                  eq(paymentTerms.projectId, where.projectId),
+                  eq(paymentTerms.trigger, where.trigger)
+                )
+          )
+        );
+    },
+
+    /** Every org's scheduled `date` terms due on or before `today` (cron). */
+    dueDateTerms(today: string): Promise<{ orgId: string; id: string }[]> {
+      return db
+        .select({ orgId: paymentTerms.orgId, id: paymentTerms.id })
+        .from(paymentTerms)
+        .innerJoin(projects, eq(projects.id, paymentTerms.projectId))
+        .where(
+          and(
+            eq(paymentTerms.status, "scheduled"),
+            eq(paymentTerms.trigger, "date"),
+            lte(paymentTerms.dueOn, today),
+            isNull(projects.archivedAt)
+          )
+        );
+    },
+
+    /** Running retainer projects whose billing day has come this month (cron). */
+    retainerProjectsDue(dayOfMonth: number): Promise<{ orgId: string; id: string }[]> {
+      return db
+        .select({ orgId: projects.orgId, id: projects.id })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.paymentScheme, "retainer"),
+            eq(projects.status, "in_progress"),
+            lte(projects.retainerDay, dayOfMonth),
+            isNull(projects.archivedAt)
+          )
+        );
     },
 
     async insertPayment(orgId: string, invoiceId: string, values: NewPayment): Promise<void> {

@@ -52,7 +52,8 @@ export function addDays(isoDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-const todayJakarta = () =>
+/** Today in Indonesia (WIB): due dates and retainer days are local dates. */
+export const jakartaToday = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 const PAYABLE = new Set(["issued", "partially_paid", "paid"]);
@@ -137,7 +138,7 @@ export function createInvoicesService(
     actor: { id: string; name: string } | null
   ): Promise<InvoiceRow | null> {
     const term = await repo.findTermById(orgId, termId);
-    if (!term || term.status !== "scheduled") return null;
+    if (term?.status !== "scheduled") return null;
     const project = await repo.findProject(orgId, term.projectId);
     if (!project) return null;
     const totals = computeTotals(term.amount, project.ppnEnabled);
@@ -241,7 +242,7 @@ export function createInvoicesService(
       if (!profile) throw new AppError(422, INVOICE_MESSAGES.noProfile);
       const project = await repo.findProject(caller.orgId, current.projectId);
       if (!project?.billingName) throw new AppError(422, INVOICE_MESSAGES.noClient);
-      const issueDate = body.issue_date ?? current.issueDate ?? todayJakarta();
+      const issueDate = body.issue_date ?? current.issueDate ?? jakartaToday();
       const snapshot: InvoiceSnapshot = {
         issuer: toProfile(profile),
         client: {

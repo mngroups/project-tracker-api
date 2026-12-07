@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { MilestoneRow, UatSessionRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
+import type { BillingDecisionHook } from "../billing/triggers.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import type { MilestoneItem } from "../projects/schema.js";
 import { MESSAGES as PROJECT_MESSAGES, toMilestone } from "../projects/service.js";
@@ -46,7 +47,8 @@ export function createMilestonesService(
   repo: MilestonesRepository,
   projects: ProjectsRepository,
   activity: ActivityRecorder,
-  uat?: UatDecisionHooks
+  uat?: UatDecisionHooks,
+  billing?: BillingDecisionHook
 ) {
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
     if (!(await projects.findProject(caller, projectId))) {
@@ -90,6 +92,7 @@ export function createMilestonesService(
     if (!row) throw new AppError(422, MESSAGES.badStatus);
     await projects.touch(caller.orgId, projectId);
     if (uat && session && decided) await uat.afterDecision(caller, session, row, action);
+    if (billing && action === "approve") await billing.afterApprove(caller.orgId, id);
     await activity.record(caller, {
       projectId,
       milestoneId: id,

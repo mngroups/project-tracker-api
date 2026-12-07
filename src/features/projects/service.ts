@@ -94,7 +94,14 @@ export const toMilestone = (m: MilestoneRow, tasks: TaskRow[]): MilestoneItem =>
 export function createProjectsService(
   repo: ProjectsRepository,
   activity: ActivityRecorder,
-  provisioner: AuthProvisioner
+  provisioner: AuthProvisioner,
+  /** Billing triggers on status changes (start / completion terms). */
+  onStatusChange?: (
+    orgId: string,
+    projectId: string,
+    from: ProjectRow["status"],
+    to: ProjectRow["status"]
+  ) => Promise<void>
 ) {
   async function detail(caller: Caller, row: ProjectRow): Promise<Project> {
     const [ms, ts] = await Promise.all([
@@ -277,6 +284,9 @@ export function createProjectsService(
       for (const [type, from, to] of changes) {
         if (from !== to)
           await activity.record(caller, { projectId: id, type, payload: { from, to } });
+      }
+      if (onStatusChange && current.status !== row.status) {
+        await onStatusChange(caller.orgId, id, current.status, row.status);
       }
       return await detail(caller, row);
     },

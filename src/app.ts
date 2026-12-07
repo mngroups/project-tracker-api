@@ -34,7 +34,16 @@ import { projectAttachmentRoutes } from "./features/attachments/project-routes.j
 import { createAttachmentsRepository } from "./features/attachments/repository.js";
 import { attachmentRoutes } from "./features/attachments/routes.js";
 import { createAttachmentsService } from "./features/attachments/service.js";
+import { createInvoicesService, jakartaToday } from "./features/billing/invoices.js";
+import { createBillingRepository } from "./features/billing/repository.js";
+import { billingRoutes } from "./features/billing/routes.js";
+import type { LetterheadLayout } from "./features/billing/schema.js";
+import { createBillingService } from "./features/billing/service.js";
+import { createBillingTriggers } from "./features/billing/triggers.js";
 import { cronRoutes } from "./features/cron/routes.js";
+import { createLetterheadRepository } from "./features/documents/letterhead-repository.js";
+import { documentRoutes } from "./features/documents/routes.js";
+import { createDocumentsService } from "./features/documents/service.js";
 import { createHomeRepository } from "./features/home/repository.js";
 import { homeRoutes } from "./features/home/routes.js";
 import { createHomeService } from "./features/home/service.js";
@@ -250,13 +259,27 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // A milestone decision and a UAT write touch several tables: run them in one transaction, on
   // services built over the transaction's connection.
   const appUrl = env.CORS_ORIGINS[0];
+  const letterheadPresigner = (opts.presignerFor ?? ((p: string) => presignerFromEnv(env, p)))(
+    "letterheads"
+  );
+  const letterheadFor = async (orgId: string) => {
+    const row = await createLetterheadRepository(opts.db).forDocument(orgId, "invoice");
+    return row ? { id: row.id, s3Key: row.s3Key, layout: row.layout as LetterheadLayout } : null;
+  };
+  const billingOn = (d: Db) => {
+    const act = createActivityRecorder(createActivitiesRepository(d));
+    const bRepo = createBillingRepository(d);
+    const pRepo = createProjectsRepository(d);
+    const invoices = createInvoicesService(bRepo, pRepo, act, { letterheadFor });
+    return { invoices, triggers: createBillingTriggers(bRepo, invoices) };
+  };
   const wire = (d: Db) => {
     const act = createActivityRecorder(createActivitiesRepository(d));
     const pRepo = createProjectsRepository(d);
     const mRepo = createMilestonesRepository(d);
     const uRepo = createUatRepository(d);
     const hooks = createUatHooks(uRepo, pRepo, createTasksRepository(d), act);
-    const milestones = createMilestonesService(mRepo, pRepo, act, hooks);
+    const milestones = createMilestonesService(mRepo, pRepo, act, hooks, billingOn(d).triggers);
     return { milestones, uat: createUatService(uRepo, milestones, mRepo, pRepo, act, { appUrl }) };
   };
   const atomic = <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> =>
@@ -290,10 +313,29 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(activityRoutes, {
     service: createActivitiesService(activitiesRepo, projectsRepo),
   });
+  const billingTriggers = billingOn(opts.db).triggers;
   await app.register(projectRoutes, {
-    service: createProjectsService(projectsRepo, activity, provisioner),
+    service: createProjectsService(
+      projectsRepo,
+      activity,
+      provisioner,
+      billingTriggers.onStatusChange
+    ),
   });
   await app.register(milestoneRoutes, { service: milestonesService });
+  await app.register(billingRoutes, {
+    billing: createBillingService(createBillingRepository(opts.db), projectsRepo),
+    invoices: billingOn(opts.db).invoices,
+  });
+  await app.register(documentRoutes, {
+    service: createDocumentsService({
+      letterheads: createLetterheadRepository(opts.db),
+      billing: createBillingRepository(opts.db),
+      invoices: billingOn(opts.db).invoices,
+      presigner: letterheadPresigner,
+      authIssuer: env.AUTH_ISSUER,
+    }),
+  });
   await app.register(uatRoutes, { service: uatService });
   await app.register(noteRoutes, {
     service: createNotesService(
@@ -328,7 +370,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(cronRoutes, {
     secret: env.CRON_SECRET,
     jobs: {
-      daily: () => takeDailySnapshots(opts.db, utcToday()),
+      daily: async () => {
+        const today = utcToday();
+        const snapshots = await takeDailySnapshots(opts.db, today);
+        await billingTriggers.runDaily(jakartaToday());
+        return snapshots;
+      },
       weekly: () => generateWeeklyUpdates(opts.db, previousMonday(utcToday())),
     },
   });
