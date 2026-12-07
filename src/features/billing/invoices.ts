@@ -1,0 +1,326 @@
+import { AppError } from "@mono/server-kit";
+import type { Caller } from "../../auth-context.js";
+import type { InvoiceRow } from "../../db/schema/index.js";
+import type { ActivityRecorder } from "../activities/recorder.js";
+import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
+import { computeTotals, paymentStatus } from "./money.js";
+import type { BillingRepository, NewItem } from "./repository.js";
+import type {
+  InvoiceDetail,
+  InvoiceSnapshot,
+  IssueBody,
+  LetterheadSnapshot,
+  PaymentBody,
+  UpdateInvoiceBody,
+} from "./schema.js";
+import { requireBilling, toProfile } from "./service.js";
+
+export const INVOICE_MESSAGES = {
+  notFound: "Invoice tidak ditemukan",
+  notDraft: "Hanya draft invoice yang dapat diubah",
+  noProfile: "Lengkapi profil penagihan terlebih dahulu",
+  noClient: "Lengkapi data penagihan klien",
+  notPayable: "Pembayaran hanya untuk invoice yang sudah diterbitkan",
+  hasPayments: "Hapus pembayaran terlebih dahulu",
+  alreadyVoid: "Invoice sudah dibatalkan",
+} as const;
+
+const MONTHS = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
+/** `"2026-12"` → `"Desember 2026"`. */
+export const periodLabel = (period: string): string => {
+  const [y, m] = period.split("-");
+  return `${MONTHS[Number(m) - 1]} ${y}`;
+};
+
+export function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const todayJakarta = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+
+const PAYABLE = new Set(["issued", "partially_paid", "paid"]);
+
+export type InvoicesDeps = {
+  /** The org's letterhead for invoices (default or invoice-specific); none until Task 9 wires it. */
+  letterheadFor?: (orgId: string) => Promise<LetterheadSnapshot | null>;
+};
+
+/** Business logic of invoices: no Fastify, no SQL. */
+export function createInvoicesService(
+  repo: BillingRepository,
+  projects: ProjectsRepository,
+  activity: ActivityRecorder,
+  deps: InvoicesDeps = {}
+) {
+  /** An invoice the caller may see: in scope, and not a draft unless they manage billing. */
+  async function mustFind(caller: Caller, id: string): Promise<InvoiceRow> {
+    const row = await repo.findInvoice(caller.orgId, id);
+    const visible =
+      row &&
+      (caller.canManageBilling || row.status !== "draft") &&
+      (await projects.findProject(caller, row.projectId));
+    if (!row || !visible) throw new AppError(404, INVOICE_MESSAGES.notFound);
+    return row;
+  }
+
+  async function present(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+    const [items, payments] = await Promise.all([
+      repo.itemsOf(row.orgId, row.id),
+      repo.paymentsOf(row.orgId, row.id),
+    ]);
+    const full = caller.canManageBilling;
+    return {
+      id: row.id,
+      project_id: row.projectId,
+      number: row.number,
+      status: row.status,
+      term_id: row.termId,
+      issue_date: row.issueDate,
+      due_date: row.dueDate,
+      subtotal: row.subtotal,
+      dpp: row.dpp,
+      ppn: row.ppn,
+      total: row.total,
+      ppn_enabled: row.ppnEnabled,
+      notes: row.notes,
+      settled: payments.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0),
+      items: items.map((i) => ({
+        id: i.id,
+        description: i.description,
+        qty: i.qty,
+        unit_price: i.unitPrice,
+        amount: i.amount,
+      })),
+      payments: payments.map((p) => ({
+        id: p.id,
+        paid_on: p.paidOn,
+        amount_received: p.amountReceived,
+        pph23_withheld: p.pph23Withheld,
+        reference: full ? p.reference : null,
+        recorded_by_name: full ? p.recordedByName : null,
+      })),
+      snapshot: (row.snapshot as InvoiceSnapshot | null) ?? null,
+    };
+  }
+
+  /** Recomputes the status from payments and keeps the term in step. */
+  async function settle(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+    const payments = await repo.paymentsOf(row.orgId, row.id);
+    const status = paymentStatus(row.total, payments);
+    const updated = (await repo.setInvoiceStatus(row.orgId, row.id, { status })) ?? row;
+    if (row.termId) {
+      await repo.setTermStatus(row.orgId, row.termId, status === "paid" ? "paid" : "invoiced");
+    }
+    return present(caller, updated);
+  }
+
+  async function draftFromTerm(
+    orgId: string,
+    termId: string,
+    actor: { id: string; name: string } | null
+  ): Promise<InvoiceRow | null> {
+    const term = await repo.findTermById(orgId, termId);
+    if (!term || term.status !== "scheduled") return null;
+    const project = await repo.findProject(orgId, term.projectId);
+    if (!project) return null;
+    const totals = computeTotals(term.amount, project.ppnEnabled);
+    return repo.insertDraft(
+      orgId,
+      {
+        projectId: term.projectId,
+        termId: term.id,
+        ...totals,
+        ppnEnabled: project.ppnEnabled,
+        createdBy: actor?.id ?? "system",
+      },
+      [{ description: term.label, qty: 1, unitPrice: term.amount, amount: term.amount }]
+    );
+  }
+
+  return {
+    draftFromTerm,
+
+    /** The retainer term and draft of one month; null when that month is already billed. */
+    async draftForRetainer(orgId: string, projectId: string, period: string) {
+      const project = await repo.findProject(orgId, projectId);
+      if (!project?.retainerAmount) return null;
+      let termId: string;
+      try {
+        const [term] = await repo.insertTerms(orgId, projectId, [
+          {
+            label: `Retainer ${periodLabel(period)}`,
+            amount: project.retainerAmount,
+            percent: null,
+            trigger: "manual",
+            milestoneId: null,
+            dueOn: null,
+            period,
+          },
+        ]);
+        termId = (term as { id: string }).id;
+      } catch (err) {
+        if (isUniqueViolation(err)) return null;
+        throw err;
+      }
+      return draftFromTerm(orgId, termId, null);
+    },
+
+    /** A manual "Buat invoice" on a scheduled term. */
+    async draftManually(caller: Caller, projectId: string, termId: string) {
+      requireBilling(caller);
+      if (!(await projects.findProject(caller, projectId))) {
+        throw new AppError(404, INVOICE_MESSAGES.notFound);
+      }
+      const term = await repo.findTerm(caller.orgId, projectId, termId);
+      if (!term) throw new AppError(404, INVOICE_MESSAGES.notFound);
+      const row = await draftFromTerm(caller.orgId, termId, {
+        id: caller.userId,
+        name: caller.userName,
+      });
+      return row ? present(caller, row) : null;
+    },
+
+    async get(caller: Caller, id: string): Promise<InvoiceDetail> {
+      return present(caller, await mustFind(caller, id));
+    },
+
+    async update(caller: Caller, id: string, body: UpdateInvoiceBody): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      if (current.status !== "draft") throw new AppError(422, INVOICE_MESSAGES.notDraft);
+      const items: NewItem[] | undefined = body.items?.map((i) => ({
+        description: i.description,
+        qty: i.qty,
+        unitPrice: i.unit_price,
+        amount: i.qty * i.unit_price,
+      }));
+      const totals = items
+        ? computeTotals(
+            items.reduce((s, i) => s + i.amount, 0),
+            current.ppnEnabled
+          )
+        : {};
+      const row = await repo.updateInvoice(
+        caller.orgId,
+        id,
+        "draft",
+        {
+          ...totals,
+          ...(body.notes !== undefined && { notes: body.notes }),
+          ...(body.issue_date !== undefined && { issueDate: body.issue_date }),
+          ...(body.due_date !== undefined && { dueDate: body.due_date }),
+        },
+        items
+      );
+      if (!row) throw new AppError(422, INVOICE_MESSAGES.notDraft);
+      return present(caller, row);
+    },
+
+    async issue(caller: Caller, id: string, body: IssueBody): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      if (current.status !== "draft") throw new AppError(422, INVOICE_MESSAGES.notDraft);
+      const profile = await repo.getProfile(caller.orgId);
+      if (!profile) throw new AppError(422, INVOICE_MESSAGES.noProfile);
+      const project = await repo.findProject(caller.orgId, current.projectId);
+      if (!project?.billingName) throw new AppError(422, INVOICE_MESSAGES.noClient);
+      const issueDate = body.issue_date ?? current.issueDate ?? todayJakarta();
+      const snapshot: InvoiceSnapshot = {
+        issuer: toProfile(profile),
+        client: {
+          name: project.billingName,
+          address: project.billingAddress,
+          npwp: project.billingNpwp,
+          email: project.billingEmail,
+        },
+        project: { code: project.code, name: project.name },
+        org: { slug: caller.orgSlug, name: caller.orgName },
+        letterhead: (await deps.letterheadFor?.(caller.orgId)) ?? null,
+      };
+      const row = await repo.issueInvoice(caller.orgId, id, profile.invoicePrefix, {
+        issueDate,
+        dueDate: current.dueDate ?? addDays(issueDate, profile.defaultDueDays),
+        snapshot,
+        issuedBy: caller.userId,
+      });
+      if (!row) throw new AppError(422, INVOICE_MESSAGES.notDraft);
+      await activity.record(caller, {
+        projectId: row.projectId,
+        type: "invoice_issued",
+        payload: { number: row.number, total: row.total },
+      });
+      return present(caller, row);
+    },
+
+    async void(caller: Caller, id: string): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      if (current.status === "void") throw new AppError(422, INVOICE_MESSAGES.alreadyVoid);
+      if ((await repo.paymentsOf(caller.orgId, id)).length > 0) {
+        throw new AppError(422, INVOICE_MESSAGES.hasPayments);
+      }
+      const row = await repo.setInvoiceStatus(caller.orgId, id, {
+        status: "void",
+        voidedAt: new Date(),
+      });
+      if (current.termId) await repo.setTermStatus(caller.orgId, current.termId, "scheduled");
+      if (current.status !== "draft") {
+        await activity.record(caller, {
+          projectId: current.projectId,
+          type: "invoice_voided",
+          payload: { number: current.number },
+        });
+      }
+      return present(caller, row ?? current);
+    },
+
+    async addPayment(caller: Caller, id: string, body: PaymentBody): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      if (!PAYABLE.has(current.status)) throw new AppError(422, INVOICE_MESSAGES.notPayable);
+      await repo.insertPayment(caller.orgId, id, {
+        paidOn: body.paid_on,
+        amountReceived: body.amount_received,
+        pph23Withheld: body.pph23_withheld,
+        reference: body.reference,
+        recordedBy: caller.userId,
+        recordedByName: caller.userName,
+      });
+      await activity.record(caller, {
+        projectId: current.projectId,
+        type: "invoice_payment_recorded",
+        isInternal: true,
+        payload: { number: current.number, amount: body.amount_received + body.pph23_withheld },
+      });
+      return settle(caller, current);
+    },
+
+    async removePayment(caller: Caller, id: string, paymentId: string): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      if (!(await repo.deletePayment(caller.orgId, id, paymentId))) {
+        throw new AppError(404, INVOICE_MESSAGES.notFound);
+      }
+      return settle(caller, current);
+    },
+  };
+}
+
+export type InvoicesService = ReturnType<typeof createInvoicesService>;

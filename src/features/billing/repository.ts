@@ -1,8 +1,11 @@
-import { and, asc, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, ne, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type BillingProfileRow,
+  type InvoiceItemRow,
+  type InvoicePaymentRow,
   type InvoiceRow,
+  invoiceItems,
   invoicePayments,
   invoices,
   milestones,
@@ -12,6 +15,8 @@ import {
   paymentTerms,
   projects,
 } from "../../db/schema/index.js";
+import { nextNumber } from "../documents/numbering.js";
+import { isUniqueViolation } from "../projects/repository.js";
 import type { TermDraft } from "./presets.js";
 
 export type NewProfile = Omit<
@@ -33,11 +38,32 @@ export type ProjectBillingValues = Partial<
   >
 >;
 export type InvoiceWithSettled = InvoiceRow & { settled: number };
+export type NewInvoice = Omit<
+  typeof invoices.$inferInsert,
+  "id" | "orgId" | "createdAt" | "updatedAt"
+>;
+export type NewItem = { description: string; qty: number; unitPrice: number; amount: number };
+export type NewPayment = Omit<
+  typeof invoicePayments.$inferInsert,
+  "id" | "orgId" | "invoiceId" | "createdAt"
+>;
 
 const settledSql =
   sql<number>`coalesce((select sum(${invoicePayments.amountReceived} + ${invoicePayments.pph23Withheld}) from ${invoicePayments} where ${invoicePayments.invoiceId} = ${invoices.id}), 0)::bigint`.mapWith(
     Number
   );
+
+async function insertItems(
+  d: Db,
+  orgId: string,
+  invoiceId: string,
+  items: NewItem[]
+): Promise<void> {
+  if (items.length === 0) return;
+  await d
+    .insert(invoiceItems)
+    .values(items.map((it, position) => ({ ...it, orgId, invoiceId, position })));
+}
 
 /** Queries only. Every query filters by `org_id`; callers check project scope first. */
 export function createBillingRepository(db: Db) {
@@ -222,19 +248,151 @@ export function createBillingRepository(db: Db) {
         .orderBy(asc(invoices.createdAt));
     },
 
-    async liveInvoiceIdsByTerm(orgId: string, termIds: string[]): Promise<Map<string, InvoiceRow>> {
-      if (termIds.length === 0) return new Map();
-      const rows = await db
+    /**
+     * Inserts a draft with its items and marks its term invoiced, atomically. Null when the term
+     * already has a live invoice (the partial unique index refuses it).
+     */
+    async insertDraft(
+      orgId: string,
+      values: NewInvoice,
+      items: NewItem[]
+    ): Promise<InvoiceRow | null> {
+      try {
+        return await db.transaction(async (tx) => {
+          const [row] = await tx
+            .insert(invoices)
+            .values({ ...values, orgId })
+            .returning();
+          const inv = row as InvoiceRow;
+          await insertItems(tx as unknown as Db, orgId, inv.id, items);
+          if (values.termId) {
+            await tx
+              .update(paymentTerms)
+              .set({ status: "invoiced" })
+              .where(and(eq(paymentTerms.orgId, orgId), eq(paymentTerms.id, values.termId)));
+          }
+          return inv;
+        });
+      } catch (err) {
+        if (isUniqueViolation(err)) return null;
+        throw err;
+      }
+    },
+
+    async findInvoice(orgId: string, id: string): Promise<InvoiceRow | null> {
+      const [row] = await db
         .select()
         .from(invoices)
+        .where(and(eq(invoices.orgId, orgId), eq(invoices.id, id)))
+        .limit(1);
+      return row ?? null;
+    },
+
+    itemsOf(orgId: string, invoiceId: string): Promise<InvoiceItemRow[]> {
+      return db
+        .select()
+        .from(invoiceItems)
+        .where(and(eq(invoiceItems.orgId, orgId), eq(invoiceItems.invoiceId, invoiceId)))
+        .orderBy(asc(invoiceItems.position));
+    },
+
+    paymentsOf(orgId: string, invoiceId: string): Promise<InvoicePaymentRow[]> {
+      return db
+        .select()
+        .from(invoicePayments)
+        .where(and(eq(invoicePayments.orgId, orgId), eq(invoicePayments.invoiceId, invoiceId)))
+        .orderBy(asc(invoicePayments.paidOn), asc(invoicePayments.createdAt));
+    },
+
+    /** Updates an invoice only while it still has status `from` (guards concurrent edits). */
+    async updateInvoice(
+      orgId: string,
+      id: string,
+      from: InvoiceRow["status"],
+      values: Partial<NewInvoice>,
+      items?: NewItem[]
+    ): Promise<InvoiceRow | null> {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(invoices)
+          .set(values)
+          .where(and(eq(invoices.orgId, orgId), eq(invoices.id, id), eq(invoices.status, from)))
+          .returning();
+        if (row && items) {
+          await tx
+            .delete(invoiceItems)
+            .where(and(eq(invoiceItems.orgId, orgId), eq(invoiceItems.invoiceId, id)));
+          await insertItems(tx as unknown as Db, orgId, id, items);
+        }
+        return row ?? null;
+      });
+    },
+
+    /** Numbers and issues a draft in one transaction; null when it is no longer a draft. */
+    issueInvoice(
+      orgId: string,
+      id: string,
+      prefix: string,
+      values: Partial<NewInvoice> & { issueDate: string }
+    ): Promise<InvoiceRow | null> {
+      return db.transaction(async (tx) => {
+        const draft = and(
+          eq(invoices.orgId, orgId),
+          eq(invoices.id, id),
+          eq(invoices.status, "draft")
+        );
+        // Lock the draft first: a concurrent issue then waits and finds it no longer a draft.
+        const [locked] = await tx
+          .select({ id: invoices.id })
+          .from(invoices)
+          .where(draft)
+          .for("update");
+        if (!locked) return null;
+        const number = await nextNumber(
+          tx as unknown as Db,
+          orgId,
+          "invoice",
+          prefix,
+          values.issueDate
+        );
+        const [row] = await tx
+          .update(invoices)
+          .set({ ...values, number, status: "issued" })
+          .where(draft)
+          .returning();
+        return row ?? null;
+      });
+    },
+
+    async insertPayment(orgId: string, invoiceId: string, values: NewPayment): Promise<void> {
+      await db.insert(invoicePayments).values({ ...values, orgId, invoiceId });
+    },
+
+    async deletePayment(orgId: string, invoiceId: string, id: string): Promise<boolean> {
+      const rows = await db
+        .delete(invoicePayments)
         .where(
           and(
-            eq(invoices.orgId, orgId),
-            inArray(invoices.termId, termIds),
-            ne(invoices.status, "void")
+            eq(invoicePayments.orgId, orgId),
+            eq(invoicePayments.invoiceId, invoiceId),
+            eq(invoicePayments.id, id)
           )
-        );
-      return new Map(rows.map((r) => [r.termId as string, r]));
+        )
+        .returning();
+      return rows.length > 0;
+    },
+
+    async setInvoiceStatus(
+      orgId: string,
+      id: string,
+      values: Partial<NewInvoice>
+    ): Promise<InvoiceRow | null> {
+      const [row] = await db
+        .update(invoices)
+        .set(values)
+        .where(and(eq(invoices.orgId, orgId), eq(invoices.id, id)))
+        .returning();
+      return row ?? null;
     },
   };
 }

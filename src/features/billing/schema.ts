@@ -140,3 +140,95 @@ export const projectBillingSchema = z.object({
 export type ProjectBilling = z.infer<typeof projectBillingSchema>;
 
 export const termParamsSchema = z.object({ id: z.uuid(), tid: z.uuid() });
+
+export const invoiceItemBodySchema = z.object({
+  description: z.string().trim().min(1).max(300),
+  qty: z.number().int().min(1).max(100_000),
+  unit_price: rupiah,
+});
+export const updateInvoiceBodySchema = z.object({
+  items: z.array(invoiceItemBodySchema).min(1).max(100).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  issue_date: date.nullable().optional(),
+  due_date: date.nullable().optional(),
+});
+export type UpdateInvoiceBody = z.infer<typeof updateInvoiceBodySchema>;
+export const issueBodySchema = z.object({ issue_date: date.optional() });
+export type IssueBody = z.infer<typeof issueBodySchema>;
+export const paymentBodySchema = z.object({
+  paid_on: date,
+  amount_received: rupiah,
+  pph23_withheld: rupiah,
+  reference: z.string().trim().max(200),
+});
+export type PaymentBody = z.infer<typeof paymentBodySchema>;
+
+export const letterheadLayoutSchema = z.object({
+  logo: z.object({
+    x: z.number().min(0).max(210),
+    y: z.number().min(0).max(297),
+    maxHeight: z.number().min(1).max(100),
+    maxWidth: z.number().min(1).max(200),
+  }),
+  content: z.object({
+    top: z.number().min(0).max(150),
+    bottom: z.number().min(0).max(150),
+    left: z.number().min(0).max(80),
+    right: z.number().min(0).max(80),
+  }),
+  logoFirstPageOnly: z.boolean(),
+});
+export type LetterheadLayout = z.infer<typeof letterheadLayoutSchema>;
+export const letterheadSnapshotSchema = z.object({
+  id: z.uuid(),
+  s3Key: z.string(),
+  layout: letterheadLayoutSchema,
+});
+export type LetterheadSnapshot = z.infer<typeof letterheadSnapshotSchema>;
+
+export const invoiceSnapshotSchema = z.object({
+  issuer: billingProfileSchema,
+  client: z.object({
+    name: z.string(),
+    address: z.string().nullable(),
+    npwp: z.string().nullable(),
+    email: z.string().nullable(),
+  }),
+  project: z.object({ code: z.string(), name: z.string() }),
+  org: z.object({ slug: z.string().nullable(), name: z.string() }),
+  letterhead: letterheadSnapshotSchema.nullable(),
+});
+export type InvoiceSnapshot = z.infer<typeof invoiceSnapshotSchema>;
+
+export const invoiceDetailSchema = invoiceSummarySchema.extend({
+  project_id: z.uuid(),
+  subtotal: z.number(),
+  dpp: z.number(),
+  ppn: z.number(),
+  ppn_enabled: z.boolean(),
+  notes: z.string(),
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      description: z.string(),
+      qty: z.number(),
+      unit_price: z.number(),
+      amount: z.number(),
+    })
+  ),
+  payments: z.array(
+    z.object({
+      id: z.uuid(),
+      paid_on: date,
+      amount_received: z.number(),
+      pph23_withheld: z.number(),
+      /** Null for callers who cannot manage billing. */
+      reference: z.string().nullable(),
+      recorded_by_name: z.string().nullable(),
+    })
+  ),
+  snapshot: invoiceSnapshotSchema.nullable(),
+});
+export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>;
+export const invoiceParamsSchema = z.object({ id: z.uuid() });
+export const paymentParamsSchema = z.object({ id: z.uuid(), pid: z.uuid() });
