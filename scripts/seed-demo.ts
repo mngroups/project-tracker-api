@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { Caller } from "../src/auth-context.js";
 import type { Db } from "../src/db/client.js";
 import {
   activities,
@@ -20,6 +21,9 @@ import {
   weeklyUpdates,
 } from "../src/db/schema/index.js";
 import type { ActivityType } from "../src/features/activities/recorder.js";
+import { createInvoicesService } from "../src/features/billing/invoices.js";
+import { createBillingRepository } from "../src/features/billing/repository.js";
+import { createBillingService } from "../src/features/billing/service.js";
 import { addDays, forecast } from "../src/features/insights/forecast.js";
 import { utcToday } from "../src/features/insights/snapshots.js";
 import type { Answers } from "../src/features/intakes/forms/answers.js";
@@ -552,6 +556,7 @@ export async function seedDemo(
       });
     }
   }
+  await seedBilling(db, orgId, today);
   return seedIntakes(db, orgId, now);
 }
 
@@ -708,6 +713,76 @@ export async function seedIntakes(db: Db, orgId: string, now: Date): Promise<See
     });
     return { publicToken, inviteToken };
   });
+}
+
+/** Billing demo on DEMO-01: profile, DP 30/40/30, a paid DP and an issued second term. Once. */
+export async function seedBilling(db: Db, orgId: string, today: string): Promise<void> {
+  const [demo] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.orgId, orgId), eq(projects.code, "DEMO-01")));
+  if (!demo || demo.paymentScheme) return;
+  const caller: Caller = {
+    userId: RINA.id,
+    userName: RINA.name,
+    orgId,
+    canSeeInternal: true,
+    canManage: true,
+    canManageIntakes: true,
+    scope: "org",
+    roleLabel: RINA.role,
+    canManageBilling: true,
+    orgSlug: null,
+    orgName: "Demo",
+  };
+  const repo = createBillingRepository(db);
+  const projectsRepo = createProjectsRepository(db);
+  const billing = createBillingService(repo, projectsRepo);
+  // No feed entries: the seed rebuilds the demo feed on every run and would drop them.
+  const quiet = { record: async () => {} };
+  const invoices = createInvoicesService(repo, projectsRepo, quiet);
+  if (!(await billing.getProfile(caller))) {
+    await billing.putProfile(caller, {
+      issuer_name: "PT Contoh Digital",
+      issuer_address: "Jl. Contoh No. 1, Jakarta Selatan",
+      issuer_npwp: "01.234.567.8-901.000",
+      issuer_phone: "021-555-0101",
+      issuer_email: "finance@contoh.id",
+      bank_name: "Bank Central Asia (BCA)",
+      bank_account: "123 456 7890",
+      bank_holder: "PT Contoh Digital",
+      invoice_prefix: "INV",
+      default_due_days: 14,
+      footer_note: "Mohon cantumkan nomor invoice pada berita transfer.",
+    });
+  }
+  await billing.putProjectBilling(caller, demo.id, {
+    contract_value: 60_000_000,
+    ppn_enabled: true,
+    billing_name: "PT Budi Makmur",
+    billing_address: "Jl. Gatot Subroto Kav. 5, Jakarta",
+    billing_npwp: null,
+    billing_email: "budi.demo@example.test",
+  });
+  const { terms } = await billing.applyPreset(caller, demo.id, {
+    scheme: "dp_terms",
+    percents: [30, 40, 30],
+    middle: [{ trigger: "date", due_on: today }],
+  });
+  const [dp, second] = terms;
+  for (const term of [dp, second]) {
+    const draft = term && (await invoices.draftFromTerm(orgId, term.id, null));
+    if (!draft) continue;
+    const issued = await invoices.issue(caller, draft.id, { issue_date: today });
+    if (term === dp) {
+      await invoices.addPayment(caller, issued.id, {
+        paid_on: today,
+        amount_received: issued.total - Math.floor(issued.subtotal * 0.02),
+        pph23_withheld: Math.floor(issued.subtotal * 0.02),
+        reference: "Transfer BCA",
+      });
+    }
+  }
 }
 
 export const SEED_CLIENT = { name: BUDI.name, email: "budi.demo@example.test" };

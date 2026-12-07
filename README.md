@@ -48,6 +48,25 @@ A prospective client describes what they need before a project exists. Staff (`p
 
 Staff review under `/v1/intakes`, reject with a reason, or approve with `project.intake:approve`: that creates the project (template, description digest, the intake's files) in one transaction and, after it commits, creates the client's login through the auth provisioning client and adds them as a member. If the account step fails the project stays and the response says `client_access: "failed"`. `GET /v1/notifications` lists `intakes_pending` for staff. `pnpm db:seed` prints demo tokens once.
 
+## Billing and invoices
+
+Each project can carry a contract value, optional PPN and a payment schedule (`payment_terms`)
+built from a preset: DP + percent terms, per milestone, lump sum, or monthly retainer. Terms turn
+into draft invoices when their trigger fires: project started or completed, milestone approved
+(in the approval transaction), a due date or retainer day (daily cron, Asia/Jakarta date), or by
+hand. The team issues a draft (number `{prefix}/YYYY/MM/NNNN`, snapshot of issuer, client and
+letterhead), records payments with withheld PPh 23, and clients see issued invoices only.
+
+- **Permission:** grant `project.billing:manage` in monexa-auth to the roles that run billing
+  (PM / finance). `project:all` includes it. Clients only need `project:view`.
+- **PPN:** 12% of DPP nilai lain (11/12 of the price), both rounded down.
+- **PDF:** `GET /v1/invoices/:id/pdf`, rendered on demand with React-PDF. The page background is
+  the org's letterhead (Settings → Template Dokumen, an A4 JPEG/PNG uploaded under
+  `letterheads/`); the logo comes from monexa-auth (`/branding/orgs/:slug/logo`, needs the
+  `org_slug` token claim). No logo or letterhead still renders a plain page.
+- **Try it:** `pnpm tsx scripts/render-sample-invoice.ts <letterhead.png> [logo.png] [out.pdf]`.
+  `pnpm db:seed` gives DEMO-01 a DP 30/40/30 schedule with a paid DP and an issued second term.
+
 ## New app from this template
 
 1. Copy the repo and rename `name` in `package.json`.
