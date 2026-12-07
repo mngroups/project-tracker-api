@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Project Tracker API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "components": {
     "schemas": {}
@@ -1939,7 +1939,10 @@
                                   "project_created_from_intake",
                                   "uat_scheduled",
                                   "uat_scenario_failed",
-                                  "uat_completed"
+                                  "uat_completed",
+                                  "invoice_issued",
+                                  "invoice_voided",
+                                  "invoice_payment_recorded"
                                 ]
                               },
                               "actor_name": {
@@ -2101,7 +2104,10 @@
                                   "project_created_from_intake",
                                   "uat_scheduled",
                                   "uat_scenario_failed",
-                                  "uat_completed"
+                                  "uat_completed",
+                                  "invoice_issued",
+                                  "invoice_voided",
+                                  "invoice_payment_recorded"
                                 ]
                               },
                               "actor_id": {
@@ -8035,7 +8041,10 @@
                                       "project_created_from_intake",
                                       "uat_scheduled",
                                       "uat_scenario_failed",
-                                      "uat_completed"
+                                      "uat_completed",
+                                      "invoice_issued",
+                                      "invoice_voided",
+                                      "invoice_payment_recorded"
                                     ]
                                   }
                                 },
@@ -8446,7 +8455,10 @@
                                                 "project_created_from_intake",
                                                 "uat_scheduled",
                                                 "uat_scenario_failed",
-                                                "uat_completed"
+                                                "uat_completed",
+                                                "invoice_issued",
+                                                "invoice_voided",
+                                                "invoice_payment_recorded"
                                               ]
                                             }
                                           },

@@ -178,6 +178,7 @@ describe("buildApp", () => {
       internalView: "project.internal:view",
       intakeManage: "project.intake:manage",
       intakeApprove: "project.intake:approve",
+      billingManage: "project.billing:manage",
     });
   });
 });

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   date,
@@ -68,10 +69,28 @@ export const projects = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdBy: text("created_by").notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /** Billing: null contract value means billing is not set up. Whole rupiah. */
+    contractValue: bigint("contract_value", { mode: "number" }),
+    ppnEnabled: boolean("ppn_enabled").notNull().default(false),
+    paymentScheme: text("payment_scheme", {
+      enum: ["dp_terms", "per_milestone", "lump_sum", "retainer", "custom"],
+    }),
+    billingName: varchar("billing_name", { length: 150 }),
+    billingAddress: varchar("billing_address", { length: 500 }),
+    billingNpwp: varchar("billing_npwp", { length: 30 }),
+    billingEmail: varchar("billing_email", { length: 254 }),
+    retainerAmount: bigint("retainer_amount", { mode: "number" }),
+    /** Day of month (1-28) the retainer is billed. */
+    retainerDay: integer("retainer_day"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    check("projects_retainer_day_check", sql`${t.retainerDay} between 1 and 28`),
+    check(
+      "projects_payment_scheme_check",
+      sql`${t.paymentScheme} in ('dp_terms', 'per_milestone', 'lump_sum', 'retainer', 'custom')`
+    ),
     unique("projects_org_code_unique").on(t.orgId, t.code),
     check(
       "projects_status_check",

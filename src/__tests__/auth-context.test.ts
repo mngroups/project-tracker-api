@@ -104,3 +104,24 @@ describe("roleLabelOf", () => {
     expect(callerOf(user([PERMISSIONS.view])).roleLabel).toBe("Anggota");
   });
 });
+
+describe("callerOf billing", () => {
+  it("lets project:all and project.billing:manage manage billing", () => {
+    expect(callerOf(user(["project:all"])).canManageBilling).toBe(true);
+    expect(callerOf(user([PERMISSIONS.view, PERMISSIONS.billingManage])).canManageBilling).toBe(
+      true
+    );
+  });
+
+  it("does not let a client manage billing", () => {
+    expect(callerOf(user(CLIENT)).canManageBilling).toBe(false);
+  });
+
+  it("reads the org slug and name from the token", () => {
+    const c = callerOf(
+      user([PERMISSIONS.view], { claims: { org_slug: "monexa", org_name: "Monexa" } } as never)
+    );
+    expect(c).toMatchObject({ orgSlug: "monexa", orgName: "Monexa" });
+    expect(callerOf(user([PERMISSIONS.view])).orgSlug).toBeNull();
+  });
+});

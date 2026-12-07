@@ -11,4 +11,6 @@ export const PERMISSIONS = {
   internalView: "project.internal:view",
   intakeManage: "project.intake:manage",
   intakeApprove: "project.intake:approve",
+  /** Payment schedules, invoices, billing profile and letterheads. */
+  billingManage: "project.billing:manage",
 } as const;

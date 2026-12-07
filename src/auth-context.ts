@@ -17,6 +17,11 @@ export type Caller = {
   scope: "org" | "member";
   /** Display label of the caller's role, e.g. for the activity feed and notes. */
   roleLabel: string;
+  /** May set up billing, issue invoices and record payments (project.billing:manage). */
+  canManageBilling: boolean;
+  /** The active org's slug (`org_slug` claim), used to fetch its logo; null on older tokens. */
+  orgSlug: string | null;
+  orgName: string;
 };
 
 /** Role label from permissions; first match wins. `project:all` grants everything. */
@@ -33,7 +38,7 @@ export function roleLabelOf(permissions: readonly string[]): string {
 export function callerOf(user: AuthUser | null | undefined): Caller {
   if (!user?.orgId) throw new AppError(403, MESSAGE_NO_ORG);
   const canManage = isGranted(user.permissions, PERMISSIONS.manage);
-  const { name, preferred_username: username } = user.claims;
+  const { name, preferred_username: username, org_slug: orgSlug, org_name: orgName } = user.claims;
   return {
     userId: user.id,
     userName:
@@ -49,5 +54,8 @@ export function callerOf(user: AuthUser | null | undefined): Caller {
         ? "org"
         : "member",
     canSeeInternal: canManage || isGranted(user.permissions, PERMISSIONS.internalView),
+    canManageBilling: isGranted(user.permissions, PERMISSIONS.billingManage),
+    orgSlug: typeof orgSlug === "string" && orgSlug ? orgSlug : null,
+    orgName: typeof orgName === "string" ? orgName : "",
   };
 }
