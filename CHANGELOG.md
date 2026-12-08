@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0](https://github.com/mngroups/project-tracker-api/compare/v0.2.0...v0.3.0) (2026-12-08)
+
+### Added
+
+* project billing with payment schemes, invoices and PDF ([#9](https://github.com/mngroups/project-tracker-api/issues/9)) ([4a71598](https://github.com/mngroups/project-tracker-api/commit/4a715981f716e2373b9a756b6978a843a2ba63cf))
+
 ## 0.2.0 (2026-12-04)
 
 ### Added
