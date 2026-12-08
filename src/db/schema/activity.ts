@@ -32,6 +32,9 @@ export const ACTIVITY_TYPES = [
   "uat_scheduled",
   "uat_scenario_failed",
   "uat_completed",
+  "invoice_issued",
+  "invoice_voided",
+  "invoice_payment_recorded",
 ] as const;
 
 const orgId = () => uuid("org_id").notNull();

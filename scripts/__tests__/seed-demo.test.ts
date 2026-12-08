@@ -7,7 +7,10 @@ import {
   attachments,
   intakeLinks,
   intakes,
+  invoices,
   milestones,
+  orgBillingProfiles,
+  paymentTerms,
   progressSnapshots,
   projectMembers,
   projectNotes,
@@ -248,5 +251,24 @@ describe("seedDemo intakes", () => {
     expect(links.find((l) => l.tokenHash === "real")).toBeTruthy();
     await seedDemo(db, ORG_R, NOW);
     expect(await db.select().from(intakeLinks).where(eq(intakeLinks.orgId, ORG_R))).toHaveLength(2);
+  });
+});
+
+describe("seedDemo billing", () => {
+  it("gives DEMO-01 a DP 30/40/30 schedule with a paid DP and an issued second term, once", async () => {
+    await seedDemo(db, ORG, NOW);
+    await seedDemo(db, ORG, NOW);
+    const [demo] = await db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.orgId, ORG), eq(projects.code, "DEMO-01")));
+    expect(demo).toMatchObject({ paymentScheme: "dp_terms", ppnEnabled: true });
+    const terms = await db.select().from(paymentTerms).where(eq(paymentTerms.projectId, demo!.id));
+    expect(terms.map((t) => t.status).sort()).toEqual(["invoiced", "paid", "scheduled"]);
+    const inv = await db.select().from(invoices).where(eq(invoices.projectId, demo!.id));
+    expect(inv.map((i) => i.status).sort()).toEqual(["issued", "paid"]);
+    expect(
+      await db.select().from(orgBillingProfiles).where(eq(orgBillingProfiles.orgId, ORG))
+    ).toHaveLength(1);
   });
 });

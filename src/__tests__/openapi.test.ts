@@ -19,7 +19,10 @@ async function spec(): Promise<Spec> {
 describe("OpenAPI", () => {
   it("documents the app's routes from their Zod schemas", async () => {
     const doc = await spec();
-    expect(doc.info).toEqual({ title: "Project Tracker API", version: "0.1.0" });
+    const { version } = JSON.parse(
+      readFileSync(new URL("../../package.json", import.meta.url), "utf8")
+    ) as { version: string };
+    expect(doc.info).toEqual({ title: "Project Tracker API", version });
     expect(doc.paths["/v1/attachments/presign"]?.post).toBeDefined();
     expect(doc.paths["/v1/auth/check"]?.get).toBeDefined();
     expect(doc.paths["/health"]?.get).toBeDefined();

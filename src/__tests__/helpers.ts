@@ -128,3 +128,36 @@ export function fakePresignerFor() {
   };
   return Object.assign(factory, { prefixes });
 }
+
+/** A `Caller` for service-level tests: a PM of ORG_A unless overridden. */
+export function callerFixture(
+  overrides: Partial<import("../auth-context.js").Caller> = {}
+): import("../auth-context.js").Caller {
+  return {
+    userId: "user-1",
+    userName: "PM Satu",
+    orgId: ORG_A,
+    canSeeInternal: true,
+    canManage: true,
+    canManageIntakes: true,
+    scope: "org",
+    roleLabel: "Project Manager",
+    canManageBilling: true,
+    orgSlug: "contoh",
+    orgName: "PT Contoh",
+    ...overrides,
+  };
+}
+
+/** A client of ORG_A who is a member of the projects they see. */
+export const clientCaller = (userId = "client-1") =>
+  callerFixture({
+    userId,
+    userName: "Klien Satu",
+    canSeeInternal: false,
+    canManage: false,
+    canManageIntakes: false,
+    scope: "member",
+    roleLabel: "Klien",
+    canManageBilling: false,
+  });
