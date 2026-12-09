@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0](https://github.com/mngroups/project-tracker-api/compare/v0.3.1...v0.4.0) (2026-12-09)
+
+### Added
+
+* client email notifications ([#13](https://github.com/mngroups/project-tracker-api/issues/13)) ([145a554](https://github.com/mngroups/project-tracker-api/commit/145a554a209586111bd78289e6c64cd0dee9b3e8))
+
 ## [0.3.1](https://github.com/mngroups/project-tracker-api/compare/v0.3.0...v0.3.1) (2026-12-09)
 
 ### Fixed
