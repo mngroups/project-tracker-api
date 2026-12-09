@@ -45,6 +45,11 @@ import { createLetterheadRepository } from "./features/documents/letterhead-repo
 import { documentRoutes } from "./features/documents/routes.js";
 import { createDocumentsService } from "./features/documents/service.js";
 import { createEmailDispatcher } from "./features/email/dispatcher.js";
+import {
+  enqueueReminders,
+  enqueueWeeklySummaries,
+  reconcileActionEmails,
+} from "./features/email/jobs.js";
 import { createEmailNotifier } from "./features/email/notifier.js";
 import { createRelevance } from "./features/email/relevance.js";
 import { createEmailRepository } from "./features/email/repository.js";
@@ -375,9 +380,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     authIssuer: env.AUTH_ISSUER,
   });
   await app.register(documentRoutes, { service: documentsService });
+  const emailRepo = createEmailRepository(opts.db);
+  const emailJobs = {
+    appUrl: emailAppUrl,
+    ...(env.EMAIL_LINK_SECRET && { linkSecret: env.EMAIL_LINK_SECRET }),
+  };
   const dispatcher = createEmailDispatcher({
     enabled: env.EMAIL_ENABLED,
-    repo: createEmailRepository(opts.db),
+    repo: emailRepo,
     transport: opts.emailTransport ?? createEmailTransport(env, app.log),
     relevance: createRelevance(opts.db),
     invoicePdf: (orgId, id) => documentsService.renderIssuedInvoicePdf(orgId, id),
@@ -423,9 +433,22 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         const today = utcToday();
         const snapshots = await takeDailySnapshots(opts.db, today);
         await billingTriggers.runDaily(jakartaToday());
+        // Reconcile even when email is off: rows wait as pending and go out once it is on.
+        await reconcileActionEmails(opts.db, emailRepo, jakartaToday(), emailJobs);
+        if (env.EMAIL_ENABLED)
+          await enqueueReminders(opts.db, emailRepo, jakartaToday(), emailJobs);
+        await flushEmail();
         return snapshots;
       },
-      weekly: () => generateWeeklyUpdates(opts.db, previousMonday(utcToday())),
+      weekly: async () => {
+        const weekStart = previousMonday(utcToday());
+        const generated = await generateWeeklyUpdates(opts.db, weekStart);
+        if (env.EMAIL_ENABLED) {
+          await enqueueWeeklySummaries(opts.db, emailRepo, weekStart, emailJobs);
+        }
+        await flushEmail();
+        return generated;
+      },
     },
   });
 

@@ -42,27 +42,36 @@ export async function recipientsFor(
   return [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))].sort();
 }
 
+export const approvalHref = (appUrl: string, projectId: string, milestoneId: string) =>
+  `${appUrl}/projects/${projectId}?tab=milestone&modal=approval&target=${milestoneId}`;
+export const invoiceHref = (appUrl: string, projectId: string, invoiceId: string) =>
+  `${appUrl}/projects/${projectId}?tab=pembayaran&modal=invoice&target=${invoiceId}`;
+
+/** Project name, sender name, reply-to and bank details for an email about a project. */
+export async function senderFor(db: Db, orgId: string, projectId: string, orgName = "") {
+  const [p] = await db
+    .select({ name: projects.name, pmEmail: projects.pmEmail })
+    .from(projects)
+    .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId)))
+    .limit(1);
+  const [profile] = await db
+    .select()
+    .from(orgBillingProfiles)
+    .where(eq(orgBillingProfiles.orgId, orgId))
+    .limit(1);
+  return {
+    projectName: p?.name ?? "",
+    fromName: profile?.issuerName || orgName || "Project Tracker",
+    replyTo: p?.pmEmail || profile?.issuerEmail || null,
+    bank:
+      profile?.bankName && profile.bankAccount
+        ? { name: profile.bankName, account: profile.bankAccount, holder: profile.bankHolder }
+        : null,
+  };
+}
+
 /** Queues (and, outside a transaction, sends) the emails an action owes the client. Never throws. */
 export function createEmailNotifier(deps: EmailNotifierDeps) {
-  async function context(db: Db, caller: Caller, projectId: string) {
-    const [p] = await db
-      .select({ name: projects.name, pmEmail: projects.pmEmail })
-      .from(projects)
-      .where(and(eq(projects.orgId, caller.orgId), eq(projects.id, projectId)))
-      .limit(1);
-    const [profile] = await db
-      .select()
-      .from(orgBillingProfiles)
-      .where(eq(orgBillingProfiles.orgId, caller.orgId))
-      .limit(1);
-    return {
-      projectName: p?.name ?? "",
-      fromName: profile?.issuerName || caller.orgName || "Project Tracker",
-      replyTo: p?.pmEmail || profile?.issuerEmail || null,
-      profile,
-    };
-  }
-
   /** Enqueues in a savepoint so a failure here never aborts the caller's transaction. */
   async function run(ids: Record<string, string>, build: (db: Db) => Promise<NewEmail | null>) {
     try {
@@ -83,7 +92,7 @@ export function createEmailNotifier(deps: EmailNotifierDeps) {
       m: { projectId: string; milestoneId: string; title: string; activityId: string }
     ): Promise<void> {
       return run({ milestoneId: m.milestoneId }, async (db) => {
-        const c = await context(db, caller, m.projectId);
+        const c = await senderFor(db, caller.orgId, m.projectId, caller.orgName);
         return {
           orgId: caller.orgId,
           projectId: m.projectId,
@@ -98,7 +107,7 @@ export function createEmailNotifier(deps: EmailNotifierDeps) {
             projectName: c.projectName,
             milestoneTitle: m.title,
             submittedOn: jakartaToday(),
-            href: `${deps.appUrl}/projects/${m.projectId}?tab=milestone&modal=approval&target=${m.milestoneId}`,
+            href: approvalHref(deps.appUrl, m.projectId, m.milestoneId),
             fromName: c.fromName,
             replyTo: c.replyTo,
             milestoneId: m.milestoneId,
@@ -112,8 +121,7 @@ export function createEmailNotifier(deps: EmailNotifierDeps) {
       inv: { id: string; projectId: string; number: string; total: number; dueDate: string }
     ): Promise<void> {
       return run({ invoiceId: inv.id }, async (db) => {
-        const c = await context(db, caller, inv.projectId);
-        const p = c.profile;
+        const c = await senderFor(db, caller.orgId, inv.projectId, caller.orgName);
         return {
           orgId: caller.orgId,
           projectId: inv.projectId,
@@ -130,11 +138,8 @@ export function createEmailNotifier(deps: EmailNotifierDeps) {
             total: inv.total,
             outstanding: inv.total,
             dueDate: inv.dueDate,
-            bank:
-              p?.bankName && p.bankAccount
-                ? { name: p.bankName, account: p.bankAccount, holder: p.bankHolder ?? "" }
-                : null,
-            href: `${deps.appUrl}/projects/${inv.projectId}?tab=pembayaran&modal=invoice&target=${inv.id}`,
+            bank: c.bank,
+            href: invoiceHref(deps.appUrl, inv.projectId, inv.id),
             fromName: c.fromName,
             replyTo: c.replyTo,
             invoiceId: inv.id,
