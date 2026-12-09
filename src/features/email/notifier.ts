@@ -113,6 +113,7 @@ export function createEmailNotifier(deps: EmailNotifierDeps) {
             href: approvalHref(deps.appUrl, m.projectId, m.milestoneId),
             fromName: c.fromName,
             replyTo: c.replyTo,
+            orgSlug: caller.orgSlug,
             milestoneId: m.milestoneId,
           },
         };
@@ -145,6 +146,7 @@ export function createEmailNotifier(deps: EmailNotifierDeps) {
             href: invoiceHref(deps.appUrl, inv.projectId, inv.id),
             fromName: c.fromName,
             replyTo: c.replyTo,
+            orgSlug: caller.orgSlug,
             invoiceId: inv.id,
           },
         };

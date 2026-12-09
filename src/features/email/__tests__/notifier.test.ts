@@ -133,6 +133,16 @@ describe("action emails", () => {
     expect(row?.dedupeKey).toMatch(/^approval:/);
   });
 
+  it("records the sender's org slug on the row, for the logo in the email header", async () => {
+    pm = await tokenFor(issuer, ["project:all"], { sub: "pm-1", name: "PM", orgSlug: "monexa" });
+    const projectId = await project();
+    await submitted(projectId);
+    const [row] = await outbox();
+    expect(row?.data).toMatchObject({ orgSlug: "monexa" });
+    expect(sent[0]?.attachments?.map((a) => a.contentId)).toEqual(["pt-logo"]);
+    pm = await tokenFor(issuer, ["project:all"], { sub: "pm-1", name: "PM" });
+  });
+
   it("members of the same project id in another org are never recipients", async () => {
     const projectId = await project();
     // A stray membership row carrying another org's id must never leak into the recipient list.
@@ -149,6 +159,7 @@ describe("action emails", () => {
     expect(sent[0]?.to).toEqual(["client-1@example.test", "finance@klien.id"]);
     expect(sent[0]?.attachments?.map((a) => a.filename)).toEqual([
       expect.stringMatching(/^INV.*\.pdf$/),
+      "project-tracker.png",
     ]);
     expect(sent[0]?.replyTo).toBe("finance@monexa.id");
     expect(sent[0]?.from).toContain("PT Monexa Digital via Project Tracker");

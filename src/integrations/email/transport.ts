@@ -10,7 +10,8 @@ export type OutgoingEmail = {
   html: string;
   text: string;
   headers?: Record<string, string>;
-  attachments?: { filename: string; content: Buffer }[];
+  /** `contentId` makes an attachment inline, referenced from the HTML as `cid:<contentId>`. */
+  attachments?: { filename: string; content: Buffer; contentId?: string }[];
   /** The outbox row id: a provider-side guard against a double send after a lost reply. */
   idempotencyKey?: string;
 };

@@ -42,6 +42,7 @@ import { createBillingService } from "./features/billing/service.js";
 import { createBillingTriggers } from "./features/billing/triggers.js";
 import { cronRoutes } from "./features/cron/routes.js";
 import { createLetterheadRepository } from "./features/documents/letterhead-repository.js";
+import { fetchLogo } from "./features/documents/logo.js";
 import { documentRoutes } from "./features/documents/routes.js";
 import { createDocumentsService } from "./features/documents/service.js";
 import { createEmailDispatcher } from "./features/email/dispatcher.js";
@@ -51,6 +52,7 @@ import {
   reconcileActionEmails,
 } from "./features/email/jobs.js";
 import { createEmailNotifier } from "./features/email/notifier.js";
+import { POWERED_BY_LOGO } from "./features/email/powered-by-logo.js";
 import { createEmailPreferencesService } from "./features/email/preferences.js";
 import { createRelevance } from "./features/email/relevance.js";
 import { createEmailRepository } from "./features/email/repository.js";
@@ -406,6 +408,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     transport: opts.emailTransport ?? createEmailTransport(env, app.log),
     relevance: createRelevance(opts.db),
     invoicePdf: (orgId, id) => documentsService.renderIssuedInvoicePdf(orgId, id),
+    orgLogo: (slug) => fetchLogo(env.AUTH_ISSUER, slug),
+    poweredByLogo: POWERED_BY_LOGO,
     from: env.EMAIL_FROM,
     dailyBudget: env.EMAIL_DAILY_BUDGET,
     log: app.log,

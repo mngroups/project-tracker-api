@@ -5,7 +5,7 @@ import {
   type OutgoingEmail,
 } from "../../integrations/email/transport.js";
 import type { EmailRepository, OutboxData } from "./repository.js";
-import { type EmailData, renderEmail } from "./templates.js";
+import { type EmailData, ORG_LOGO_CID, PT_LOGO_CID, renderEmail } from "./templates.js";
 
 export const MAX_ATTEMPTS = 5;
 const DAY_MS = 86_400_000;
@@ -46,6 +46,10 @@ export type EmailDispatcherDeps = {
     orgId: string,
     invoiceId: string
   ) => Promise<{ filename: string; pdf: Buffer } | null>;
+  /** The org's logo from monexa-auth by slug; null when it has none or the service is down. */
+  orgLogo: (slug: string) => Promise<Buffer | null>;
+  /** The "Didukung oleh" Project Tracker logo (PNG), attached inline to every email. */
+  poweredByLogo: Buffer;
   from: string;
   dailyBudget: number;
   now?: () => Date;
@@ -60,12 +64,42 @@ export function jakartaDayStart(now: Date): Date {
   return new Date(`${day}T00:00:00+07:00`);
 }
 
+const isPng = (b: Buffer) => b[0] === 0x89 && b[1] === 0x50;
+
 /** Sends pending outbox rows: priority order, daily budget, max age, relevance re-check. */
 export function createEmailDispatcher(d: EmailDispatcherDeps) {
   const now = d.now ?? (() => new Date());
 
-  async function build(row: EmailOutboxRow, data: OutboxData): Promise<OutgoingEmail | null> {
-    const rendered = renderEmail(data, data.fromName);
+  type Brand = { logo: Buffer | null; address: string | null };
+
+  /** Per flush: each org's brand is looked up once, however many rows it has. */
+  function brandCache() {
+    const cache = new Map<string, Promise<Brand>>();
+    return (orgId: string): Promise<Brand> => {
+      let hit = cache.get(orgId);
+      if (!hit) {
+        hit = d.repo.brand(orgId).then(async (b) => ({
+          address: b.address,
+          logo: b.slug ? await d.orgLogo(b.slug).catch(() => null) : null,
+        }));
+        cache.set(orgId, hit);
+      }
+      return hit;
+    };
+  }
+
+  async function build(
+    row: EmailOutboxRow,
+    data: OutboxData,
+    brandOf: (orgId: string) => Promise<Brand>
+  ): Promise<OutgoingEmail | null> {
+    const brand = await brandOf(row.orgId);
+    const rendered = renderEmail(data, {
+      orgName: data.fromName,
+      hasLogo: brand.logo !== null,
+      address: brand.address,
+      canReply: Boolean(data.replyTo),
+    });
     const email: OutgoingEmail = {
       from: `"${data.fromName.replaceAll('"', "")} via Project Tracker" <${d.from}>`,
       to: row.recipients,
@@ -84,6 +118,19 @@ export function createEmailDispatcher(d: EmailDispatcherDeps) {
       if (!pdf) return null;
       email.attachments = [{ filename: pdf.filename, content: pdf.pdf }];
     }
+    email.attachments = [
+      ...(email.attachments ?? []),
+      ...(brand.logo
+        ? [
+            {
+              filename: `logo.${isPng(brand.logo) ? "png" : "jpg"}`,
+              content: brand.logo,
+              contentId: ORG_LOGO_CID,
+            },
+          ]
+        : []),
+      { filename: "project-tracker.png", content: d.poweredByLogo, contentId: PT_LOGO_CID },
+    ];
     return email;
   }
 
@@ -97,6 +144,7 @@ export function createEmailDispatcher(d: EmailDispatcherDeps) {
           PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind) ||
           a.createdAt.getTime() - b.createdAt.getTime()
       );
+      const brandOf = brandCache();
       let remaining = d.dailyBudget - (await d.repo.sentSince(jakartaDayStart(now())));
 
       for (const row of rows) {
@@ -117,7 +165,7 @@ export function createEmailDispatcher(d: EmailDispatcherDeps) {
           continue;
         }
         const data = { ...(row.data as OutboxData), ...relevance.data } as OutboxData;
-        const email = await build(row, data);
+        const email = await build(row, data, brandOf);
         if (!email) {
           await d.repo.markSkipped(row.id, "no_pdf");
           result.skipped++;
