@@ -59,7 +59,7 @@ const BRAND = "#0097b2";
 const INK = "#0f172a";
 const MUTED = "#64748b";
 const LINE = "#e2e8f0";
-const FONT = "Arial,Helvetica,sans-serif";
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif";
 
 const MONTHS = [
   "Januari",
@@ -159,7 +159,7 @@ function card(c: {
     : "";
   const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;background:#f0f9fb;border:1px solid #cdeef4;border-radius:12px"><tr><td style="padding:20px 24px">
 ${badge}<p style="margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${MUTED}">${escapeHtml(c.label)}</p>
-<p style="margin:4px 0 0;font-size:${c.small ? 22 : 28}px;line-height:1.25;font-weight:700;color:${INK}">${escapeHtml(c.value)}</p>
+<p style="margin:4px 0 0;font-size:${c.small ? 22 : 30}px;line-height:1.25;font-weight:700;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:${INK}">${escapeHtml(c.value)}</p>
 ${c.extra ?? ""}${c.details ? `<div style="margin-top:16px;border-top:1px solid #cdeef4;padding-top:8px">${c.details.html}</div>` : ""}
 </td></tr></table>`;
   const text = [
@@ -178,11 +178,11 @@ function button(label: string, href: string): Part {
 }
 
 function header(brand: EmailBrand): string {
-  const name = `<span style="font-size:17px;font-weight:700;color:${INK};vertical-align:middle">${escapeHtml(brand.orgName)}</span>`;
-  const logo = brand.hasLogo
-    ? `<img src="cid:${ORG_LOGO_CID}" alt="${escapeHtml(brand.orgName)}" height="40" style="height:40px;width:auto;max-width:200px;border:0;vertical-align:middle;margin-right:12px">`
-    : "";
-  return `<tr><td style="padding:24px 32px;border-bottom:1px solid ${LINE}">${logo}${name}</td></tr>`;
+  // A logo usually carries the name already; the alt text keeps it for blocked images.
+  const mark = brand.hasLogo
+    ? `<img src="cid:${ORG_LOGO_CID}" alt="${escapeHtml(brand.orgName)}" height="44" style="display:block;height:44px;width:auto;max-width:220px;border:0">`
+    : `<span style="font-size:18px;font-weight:700;letter-spacing:-0.01em;color:${INK}">${escapeHtml(brand.orgName)}</span>`;
+  return `<tr><td style="padding:24px 32px;border-bottom:1px solid ${LINE}">${mark}</td></tr>`;
 }
 
 function footer(brand: EmailBrand, extra?: Part): Part {
@@ -205,11 +205,13 @@ function footer(brand: EmailBrand, extra?: Part): Part {
   return { html, text };
 }
 
-function layout(brand: EmailBrand, lead: string, parts: Part[], extra?: Part) {
+/** `preview` is the hidden line inbox lists show next to the subject. */
+function layout(brand: EmailBrand, preview: string, lead: string, parts: Part[], extra?: Part) {
   const foot = footer(brand, extra);
   const body = [para("Halo,"), para(lead), ...parts];
   const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
-<body style="margin:0;padding:0;background:#f1f5f9;font-family:${FONT};color:${INK}">
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:${FONT};color:${INK};-webkit-font-smoothing:antialiased">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preview)}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border-top:4px solid ${BRAND}">
 ${header(brand)}
@@ -291,13 +293,18 @@ function progressBar(pct: number): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;border-radius:4px;overflow:hidden"><tr>${fill}${rest}</tr></table>`;
 }
 
+/** `45% (+10%)`; no delta when it did not move. */
+function progressText(s: WeeklySummary): string {
+  const delta = s.progress_delta ? ` (${s.progress_delta > 0 ? "+" : ""}${s.progress_delta}%)` : "";
+  return `${s.progress}%${delta}`;
+}
+
 function weeklyParts(d: Extract<EmailData, { kind: "weekly_summary" }>): Part[] {
   const s = d.summary;
-  const delta = s.progress_delta ? ` (${s.progress_delta > 0 ? "+" : ""}${s.progress_delta}%)` : "";
   const parts: Part[] = [
     card({
       label: "Progress project",
-      value: `${s.progress}%${delta}`,
+      value: progressText(s),
       extra: progressBar(s.progress),
       details: rows([
         ["Task selesai", String(s.tasks_done)],
@@ -325,6 +332,10 @@ function weeklyParts(d: Extract<EmailData, { kind: "weekly_summary" }>): Part[] 
   return parts;
 }
 
+function weeklyPreview(d: Extract<EmailData, { kind: "weekly_summary" }>): string {
+  return `Progress ${progressText(d.summary)} · ${d.summary.tasks_done} task selesai minggu ini`;
+}
+
 /** Subject, HTML and plain text for one client email. Copy is Indonesian. */
 export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
   switch (data.kind) {
@@ -340,22 +351,27 @@ export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
         : `Milestone pada project ${data.projectName} masih menunggu persetujuan Anda sejak ${since}.`;
       return {
         subject,
-        ...layout(brand, lead, [
-          card({
-            label: "Milestone",
-            value: data.milestoneTitle,
-            small: true,
-            badge: request
-              ? { text: "Perlu persetujuan", tone: "info" }
-              : { text: `Menunggu sejak ${since}`, tone: "warn" },
-            details: rows([
-              ["Project", data.projectName],
-              ["Diajukan", since],
-            ]),
-          }),
-          para("Silakan tinjau hasilnya, lalu setujui atau minta revisi."),
-          button("Tinjau & Setujui", data.href),
-        ]),
+        ...layout(
+          brand,
+          `${data.milestoneTitle} di ${data.projectName} menunggu persetujuan Anda`,
+          lead,
+          [
+            card({
+              label: "Milestone",
+              value: data.milestoneTitle,
+              small: true,
+              badge: request
+                ? { text: "Perlu persetujuan", tone: "info" }
+                : { text: `Menunggu sejak ${since}`, tone: "warn" },
+              details: rows([
+                ["Project", data.projectName],
+                ["Diajukan", since],
+              ]),
+            }),
+            para("Silakan tinjau hasilnya, lalu setujui atau minta revisi."),
+            button("Tinjau & Setujui", data.href),
+          ]
+        ),
       };
     }
     case "invoice_issued":
@@ -371,7 +387,9 @@ export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
         data.kind === "invoice_issued"
           ? `Berikut invoice untuk project ${data.projectName}.`
           : `Invoice ${data.invoiceNumber} untuk project ${data.projectName} ${REMINDER_LEAD[data.stage ?? "due_soon"]}.`;
-      return { subject, ...layout(brand, lead, invoiceParts(data)) };
+      const partial = data.outstanding < data.total;
+      const preview = `${partial ? "Sisa tagihan" : "Total tagihan"} ${formatRupiah(partial ? data.outstanding : data.total)}, jatuh tempo ${due}`;
+      return { subject, ...layout(brand, preview, lead, invoiceParts(data)) };
     }
     case "weekly_summary": {
       const unsubscribe: Part = {
@@ -383,6 +401,7 @@ export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
         subject: `Update mingguan ${data.projectName} — ${range}`,
         ...layout(
           brand,
+          weeklyPreview(data),
           `Ini ringkasan project ${data.projectName} untuk ${range}.`,
           weeklyParts(data),
           unsubscribe

@@ -110,11 +110,25 @@ describe("renderEmail bodies", () => {
     expect(text).toContain("Dikirim otomatis oleh Project Tracker");
   });
 
-  it("shows the org logo only when the org has one, the name always", () => {
-    const withLogo = renderEmail(approval, { ...brand, hasLogo: true }).html;
+  it("header shows the logo instead of the name when the org has one", () => {
+    const header = (html: string) => html.slice(0, html.indexOf("Halo,"));
+    const withLogo = header(renderEmail(approval, { ...brand, hasLogo: true }).html);
     expect(withLogo).toContain('src="cid:org-logo"');
-    expect(withLogo).toContain("PT Acme");
-    expect(renderEmail(approval, brand).html).not.toContain("cid:org-logo");
+    expect(withLogo).toContain('alt="PT Acme"');
+    expect(withLogo).not.toContain(">PT Acme<");
+    const noLogo = header(renderEmail(approval, brand).html);
+    expect(noLogo).not.toContain("cid:org-logo");
+    expect(noLogo).toContain(">PT Acme<");
+  });
+
+  it.each([
+    [approval, "Desain UI di Website Toko X menunggu persetujuan Anda"],
+    [invoice, "Total tagihan Rp 10.000.000, jatuh tempo 23 Desember 2026"],
+    [weekly, "Progress 45% (+10%) · 4 task selesai minggu ini"],
+  ])("%#: carries a hidden inbox preview line", (data, preview) => {
+    const { html } = renderEmail(data, brand);
+    expect(html).toMatch(/<div style="display:none[^"]*">/);
+    expect(html).toContain(preview);
   });
 
   it("footer carries the Project Tracker logo under 'Didukung oleh'", () => {
