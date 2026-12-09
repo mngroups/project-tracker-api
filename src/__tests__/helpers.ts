@@ -46,7 +46,7 @@ export function testEnv(issuer: string, overrides: Record<string, string> = {}):
 export function tokenFor(
   issuer: DevIssuer,
   permissions: string[],
-  opts: { orgId?: string | null; sub?: string; name?: string } = {}
+  opts: { orgId?: string | null; sub?: string; name?: string; orgSlug?: string } = {}
 ): Promise<string> {
   const orgId = opts.orgId === undefined ? ORG_A : opts.orgId;
   return issuer.signTestToken({
@@ -55,6 +55,7 @@ export function tokenFor(
     permissions,
     ...(orgId === null ? {} : { org_id: orgId }),
     ...(opts.name ? { name: opts.name } : {}),
+    ...(opts.orgSlug ? { org_slug: opts.orgSlug } : {}),
   });
 }
 

@@ -1,10 +1,12 @@
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type EmailKind,
   type EmailOutboxRow,
   emailOutbox,
   emailPreferences,
+  invoices,
+  orgBillingProfiles,
 } from "../../db/schema/index.js";
 import type { EmailData } from "./templates.js";
 
@@ -14,6 +16,8 @@ export type OutboxData = EmailData & {
   replyTo: string | null;
   invoiceId?: string;
   milestoneId?: string;
+  /** The sender's org slug (from the caller's token), so the dispatcher can fetch its logo. */
+  orgSlug?: string | null;
 };
 
 export type NewEmail = {
@@ -88,6 +92,48 @@ export function createEmailRepository(db: Db) {
         .from(emailOutbox)
         .where(and(eq(emailOutbox.status, "sent"), gte(emailOutbox.sentAt, from)));
       return row?.n ?? 0;
+    },
+
+    /**
+     * What the email header and footer show for an org. The slug lives only in tokens, so it is
+     * read back from the newest outbox row that recorded one, else from an issued invoice's snapshot.
+     */
+    async brand(orgId: string): Promise<{ slug: string | null; address: string | null }> {
+      const [fromOutbox] = await db
+        .select({ slug: sql<string>`${emailOutbox.data}->>'orgSlug'` })
+        .from(emailOutbox)
+        .where(
+          and(
+            eq(emailOutbox.orgId, orgId),
+            sql`coalesce(${emailOutbox.data}->>'orgSlug', '') <> ''`
+          )
+        )
+        .orderBy(desc(emailOutbox.createdAt))
+        .limit(1);
+      const fromInvoice = fromOutbox
+        ? undefined
+        : (
+            await db
+              .select({ slug: sql<string>`${invoices.snapshot}->'org'->>'slug'` })
+              .from(invoices)
+              .where(
+                and(
+                  eq(invoices.orgId, orgId),
+                  sql`coalesce(${invoices.snapshot}->'org'->>'slug', '') <> ''`
+                )
+              )
+              .orderBy(desc(invoices.updatedAt))
+              .limit(1)
+          )[0];
+      const [profile] = await db
+        .select({ address: orgBillingProfiles.issuerAddress })
+        .from(orgBillingProfiles)
+        .where(eq(orgBillingProfiles.orgId, orgId))
+        .limit(1);
+      return {
+        slug: fromOutbox?.slug ?? fromInvoice?.slug ?? null,
+        address: profile?.address || null,
+      };
     },
 
     /** An address's weekly-summary choice; no row means it still gets the summary. */

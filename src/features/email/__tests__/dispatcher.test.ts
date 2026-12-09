@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import { ORG_A } from "../../../__tests__/helpers.js";
 import type { Db } from "../../../db/client.js";
-import { emailOutbox, projects } from "../../../db/schema/index.js";
+import { emailOutbox, invoices, orgBillingProfiles, projects } from "../../../db/schema/index.js";
 import { EmailSendError, type OutgoingEmail } from "../../../integrations/email/transport.js";
 import { createEmailDispatcher, type Relevance } from "../dispatcher.js";
 import { createEmailRepository, type NewEmail } from "../repository.js";
@@ -20,6 +20,10 @@ beforeEach(async () => {
   projectId = (p as { id: string }).id;
 });
 afterEach(() => close());
+
+const png = (tag: string) => Buffer.concat([Buffer.from([0x89, 0x50]), Buffer.from(tag)]);
+const PT_PNG = png("pt");
+const PT_ATTACHMENT = { filename: "project-tracker.png", content: PT_PNG, contentId: "pt-logo" };
 
 const NOW = new Date("2026-12-09T03:00:00Z"); // 10:00 WIB
 
@@ -103,11 +107,13 @@ function setup(opts: {
   enabled?: boolean;
   now?: Date;
   pdf?: { filename: string; pdf: Buffer } | null;
+  logo?: Buffer | null;
 }) {
   const sent: OutgoingEmail[] = [];
   const invoicePdf = vi.fn(async () =>
     opts.pdf === undefined ? { filename: "INV-1.pdf", pdf: Buffer.from("%PDF") } : opts.pdf
   );
+  const orgLogo = vi.fn(async () => (opts.logo === undefined ? null : opts.logo));
   const log = { info: vi.fn(), error: vi.fn() };
   const repo = createEmailRepository(db);
   const dispatcher = createEmailDispatcher({
@@ -123,12 +129,14 @@ function setup(opts: {
     },
     relevance: opts.relevance ?? (async () => ({ send: true })),
     invoicePdf,
+    orgLogo,
+    poweredByLogo: PT_PNG,
     from: "notifikasi@mngroup.id",
     dailyBudget: opts.dailyBudget ?? 90,
     now: () => opts.now ?? NOW,
     log,
   });
-  return { repo, dispatcher, sent, invoicePdf, log };
+  return { repo, dispatcher, sent, invoicePdf, orgLogo, log };
 }
 
 const rows = () => db.select().from(emailOutbox).orderBy(emailOutbox.dedupeKey);
@@ -145,6 +153,84 @@ describe("email repository", () => {
     const repo = createEmailRepository(db);
     expect(await repo.enqueue([approval("a", { recipients: [] })])).toEqual([]);
     expect(await rows()).toHaveLength(0);
+  });
+});
+
+describe("email repository brand", () => {
+  it("is empty for an org that has nothing on file", async () => {
+    expect(await createEmailRepository(db).brand(ORG_A)).toEqual({ slug: null, address: null });
+  });
+
+  it("takes the slug from the newest outbox row that carries one, the address from the billing profile", async () => {
+    const repo = createEmailRepository(db);
+    await repo.enqueue([approval("old", { data: { ...approval("x").data, orgSlug: "acme-old" } })]);
+    await db.update(emailOutbox).set({ createdAt: new Date("2026-12-01T00:00:00Z") });
+    await repo.enqueue([approval("new", { data: { ...approval("x").data, orgSlug: "acme" } })]);
+    await repo.enqueue([approval("none")]);
+    await db.insert(orgBillingProfiles).values({
+      orgId: ORG_A,
+      issuerName: "PT Acme",
+      issuerAddress: "Jl. Merdeka 1",
+      bankName: "BCA",
+      bankAccount: "1",
+      bankHolder: "PT Acme",
+      updatedBy: "u",
+    });
+    expect(await repo.brand(ORG_A)).toEqual({ slug: "acme", address: "Jl. Merdeka 1" });
+  });
+
+  it("falls back to the org slug in an issued invoice's snapshot", async () => {
+    await db.insert(invoices).values({
+      orgId: ORG_A,
+      projectId,
+      subtotal: 1,
+      dpp: 1,
+      ppn: 0,
+      total: 1,
+      ppnEnabled: false,
+      createdBy: "u",
+      snapshot: { org: { slug: "acme-inv", name: "Acme" } },
+    });
+    expect((await createEmailRepository(db).brand(ORG_A)).slug).toBe("acme-inv");
+  });
+});
+
+describe("email branding", () => {
+  it("attaches the org logo inline when the org has one, and always the Project Tracker logo", async () => {
+    const { repo, dispatcher, sent, orgLogo } = setup({ logo: png("org") });
+    await repo.enqueue([approval("a", { data: { ...approval("x").data, orgSlug: "acme" } })]);
+    await dispatcher.flush();
+    expect(orgLogo).toHaveBeenCalledWith("acme");
+    expect(sent[0]?.attachments).toEqual([
+      { filename: "logo.png", content: png("org"), contentId: "org-logo" },
+      PT_ATTACHMENT,
+    ]);
+    expect(sent[0]?.html).toContain("cid:org-logo");
+  });
+
+  it("names a JPEG logo .jpg", async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+    const { repo, dispatcher, sent } = setup({ logo: jpeg });
+    await repo.enqueue([approval("a", { data: { ...approval("x").data, orgSlug: "acme" } })]);
+    await dispatcher.flush();
+    expect(sent[0]?.attachments?.[0]?.filename).toBe("logo.jpg");
+  });
+
+  it("without a known slug or logo the header shows only the name", async () => {
+    const { repo, dispatcher, sent, orgLogo } = setup({});
+    await repo.enqueue([approval("a"), approval("b")]);
+    await dispatcher.flush();
+    expect(orgLogo).not.toHaveBeenCalled();
+    expect(sent[0]?.attachments).toEqual([PT_ATTACHMENT]);
+    expect(sent[0]?.html).not.toContain("cid:org-logo");
+  });
+
+  it("fetches each org's logo once per flush", async () => {
+    const { repo, dispatcher, orgLogo } = setup({ logo: png("x") });
+    const data = { ...approval("x").data, orgSlug: "acme" };
+    await repo.enqueue([approval("a", { data }), approval("b", { data })]);
+    await dispatcher.flush();
+    expect(orgLogo).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -174,7 +260,10 @@ describe("email dispatcher", () => {
     const [id] = await repo.enqueue([invoice("i")]);
     await dispatcher.flush();
     expect(invoicePdf).toHaveBeenCalledWith(ORG_A, "i1");
-    expect(sent[0]?.attachments).toEqual([{ filename: "INV-1.pdf", content: Buffer.from("%PDF") }]);
+    expect(sent[0]?.attachments).toEqual([
+      { filename: "INV-1.pdf", content: Buffer.from("%PDF") },
+      PT_ATTACHMENT,
+    ]);
     expect(sent[0]?.idempotencyKey).toBe(id);
   });
 
