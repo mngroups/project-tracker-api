@@ -51,8 +51,10 @@ import {
   reconcileActionEmails,
 } from "./features/email/jobs.js";
 import { createEmailNotifier } from "./features/email/notifier.js";
+import { createEmailPreferencesService } from "./features/email/preferences.js";
 import { createRelevance } from "./features/email/relevance.js";
 import { createEmailRepository } from "./features/email/repository.js";
+import { emailRoutes } from "./features/email/routes.js";
 import { createHomeRepository } from "./features/home/repository.js";
 import { homeRoutes } from "./features/home/routes.js";
 import { createHomeService } from "./features/home/service.js";
@@ -147,11 +149,14 @@ function rateLimitKey(request: FastifyRequest): string {
 }
 
 /**
- * The secret intake token lives in the URL path (`/v1/intake/<token>...`), so the request
- * serializer logs a placeholder instead. Same fields as Fastify's default serializer.
+ * Secret tokens live in URLs (the intake path `/v1/intake/<token>...` and the email preference
+ * query `?t=`), so the request serializer logs a placeholder instead. Same fields as Fastify's
+ * default serializer.
  */
 export function redactIntakeUrl(url: string): string {
-  return url.replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token");
+  return url
+    .replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token")
+    .replace(/^(\/v1\/email\/[^?#]*\?(?:[^#]*&)?t=)[^&#]*/, "$1:token");
 }
 
 function serverOptions(
@@ -385,6 +390,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     appUrl: emailAppUrl,
     ...(env.EMAIL_LINK_SECRET && { linkSecret: env.EMAIL_LINK_SECRET }),
   };
+  await app.register(emailRoutes, {
+    service: createEmailPreferencesService(emailRepo, env.EMAIL_LINK_SECRET),
+  });
   const dispatcher = createEmailDispatcher({
     enabled: env.EMAIL_ENABLED,
     repo: emailRepo,

@@ -1,6 +1,11 @@
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { type EmailKind, type EmailOutboxRow, emailOutbox } from "../../db/schema/index.js";
+import {
+  type EmailKind,
+  type EmailOutboxRow,
+  emailOutbox,
+  emailPreferences,
+} from "../../db/schema/index.js";
 import type { EmailData } from "./templates.js";
 
 /** What the outbox stores: the template input plus who it is from and which record it is about. */
@@ -83,6 +88,26 @@ export function createEmailRepository(db: Db) {
         .from(emailOutbox)
         .where(and(eq(emailOutbox.status, "sent"), gte(emailOutbox.sentAt, from)));
       return row?.n ?? 0;
+    },
+
+    /** An address's weekly-summary choice; no row means it still gets the summary. */
+    async weeklySummary(orgId: string, email: string): Promise<boolean> {
+      const [row] = await db
+        .select({ on: emailPreferences.weeklySummary })
+        .from(emailPreferences)
+        .where(and(eq(emailPreferences.orgId, orgId), eq(emailPreferences.email, email)))
+        .limit(1);
+      return row?.on ?? true;
+    },
+
+    async setWeeklySummary(orgId: string, email: string, on: boolean): Promise<void> {
+      await db
+        .insert(emailPreferences)
+        .values({ orgId, email, weeklySummary: on })
+        .onConflictDoUpdate({
+          target: [emailPreferences.orgId, emailPreferences.email],
+          set: { weeklySummary: on, updatedAt: new Date() },
+        });
     },
   };
 }
