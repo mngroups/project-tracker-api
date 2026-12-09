@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0](https://github.com/mngroups/project-tracker-api/compare/v0.4.0...v0.5.0) (2026-12-09)
+
+### Added
+
+* branded client emails ([#15](https://github.com/mngroups/project-tracker-api/issues/15)) ([20246e6](https://github.com/mngroups/project-tracker-api/commit/20246e69853cee13a76e5f9e050a90a07f419529))
+
 ## [0.4.0](https://github.com/mngroups/project-tracker-api/compare/v0.3.1...v0.4.0) (2026-12-09)
 
 ### Added
