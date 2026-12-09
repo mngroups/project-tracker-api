@@ -15,8 +15,8 @@ export type ActivityInput = {
 /** Writes one activity row for something the caller just did. */
 export function createActivityRecorder(repo: ActivitiesRepository) {
   return {
-    async record(caller: Caller, a: ActivityInput): Promise<void> {
-      await repo.insert({
+    async record(caller: Caller, a: ActivityInput): Promise<string> {
+      const { id } = await repo.insert({
         orgId: caller.orgId,
         projectId: a.projectId,
         milestoneId: a.milestoneId ?? null,
@@ -27,6 +27,7 @@ export function createActivityRecorder(repo: ActivitiesRepository) {
         isInternal: a.isInternal ?? false,
         payload: a.payload ?? {},
       });
+      return id;
     },
   };
 }

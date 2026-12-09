@@ -44,6 +44,17 @@ import { cronRoutes } from "./features/cron/routes.js";
 import { createLetterheadRepository } from "./features/documents/letterhead-repository.js";
 import { documentRoutes } from "./features/documents/routes.js";
 import { createDocumentsService } from "./features/documents/service.js";
+import { createEmailDispatcher } from "./features/email/dispatcher.js";
+import {
+  enqueueReminders,
+  enqueueWeeklySummaries,
+  reconcileActionEmails,
+} from "./features/email/jobs.js";
+import { createEmailNotifier } from "./features/email/notifier.js";
+import { createEmailPreferencesService } from "./features/email/preferences.js";
+import { createRelevance } from "./features/email/relevance.js";
+import { createEmailRepository } from "./features/email/repository.js";
+import { emailRoutes } from "./features/email/routes.js";
 import { createHomeRepository } from "./features/home/repository.js";
 import { homeRoutes } from "./features/home/routes.js";
 import { createHomeService } from "./features/home/service.js";
@@ -79,6 +90,7 @@ import { createUpdatesRepository } from "./features/updates/repository.js";
 import { updateRoutes } from "./features/updates/routes.js";
 import { createUpdatesService } from "./features/updates/service.js";
 import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
+import { createEmailTransport, type EmailTransport } from "./integrations/email/transport.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -98,6 +110,8 @@ export type BuildAppOptions = {
   presignerFor?: (keyPrefix: string) => Presigner;
   /** Where pino writes (tests capture it); default stdout. */
   logStream?: { write(msg: string): void };
+  /** Sends email; default from env (Resend, or the log when no key is set). Tests inject a fake. */
+  emailTransport?: EmailTransport;
 };
 
 function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
@@ -135,11 +149,14 @@ function rateLimitKey(request: FastifyRequest): string {
 }
 
 /**
- * The secret intake token lives in the URL path (`/v1/intake/<token>...`), so the request
- * serializer logs a placeholder instead. Same fields as Fastify's default serializer.
+ * Secret tokens live in URLs (the intake path `/v1/intake/<token>...` and the email preference
+ * query `?t=`), so the request serializer logs a placeholder instead. Same fields as Fastify's
+ * default serializer.
  */
 export function redactIntakeUrl(url: string): string {
-  return url.replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token");
+  return url
+    .replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token")
+    .replace(/^(\/v1\/email\/[^?#]*\?(?:[^#]*&)?t=)[^&#]*/, "$1:token");
 }
 
 function serverOptions(
@@ -259,6 +276,29 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // A milestone decision and a UAT write touch several tables: run them in one transaction, on
   // services built over the transaction's connection.
   const appUrl = env.CORS_ORIGINS[0];
+  const emailAppUrl = env.APP_URL ?? appUrl ?? "";
+  // Emails go out within the request (no background jobs): best effort, bounded by a deadline.
+  // A request only sends its own rows; the crons drain the rest with a longer budget (the
+  // function's maxDuration in vercel.json is 60s).
+  const EMAIL_REQUEST_BUDGET_MS = 8000;
+  const EMAIL_CRON_BUDGET_MS = 45_000;
+  const flushEmail = async (ids?: string[], deadlineMs = EMAIL_REQUEST_BUDGET_MS) => {
+    try {
+      await dispatcher.flush({ ...(ids && { ids }), deadlineMs });
+    } catch (err) {
+      app.log.error({ err: (err as Error).name }, "email flush failed");
+    }
+  };
+  // On the root connection the notifier sends right away; inside a transaction it only enqueues,
+  // collects the new row ids, and `atomicMail` sends exactly those after commit.
+  const notifierOn = (d: Db, collect?: string[]) =>
+    createEmailNotifier({
+      db: d,
+      appUrl: emailAppUrl,
+      log: app.log,
+      ...(d === opts.db && !collect && { flush: flushEmail }),
+      ...(collect && { collect: (ids: string[]) => void collect.push(...ids) }),
+    });
   const letterheadPresigner = (opts.presignerFor ?? ((p: string) => presignerFromEnv(env, p)))(
     "letterheads"
   );
@@ -270,20 +310,37 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const act = createActivityRecorder(createActivitiesRepository(d));
     const bRepo = createBillingRepository(d);
     const pRepo = createProjectsRepository(d);
-    const invoices = createInvoicesService(bRepo, pRepo, act, { letterheadFor });
+    const invoices = createInvoicesService(bRepo, pRepo, act, {
+      letterheadFor,
+      email: notifierOn(d),
+    });
     return { invoices, triggers: createBillingTriggers(bRepo, invoices) };
   };
-  const wire = (d: Db) => {
+  const wire = (d: Db, emailIds?: string[]) => {
     const act = createActivityRecorder(createActivitiesRepository(d));
     const pRepo = createProjectsRepository(d);
     const mRepo = createMilestonesRepository(d);
     const uRepo = createUatRepository(d);
     const hooks = createUatHooks(uRepo, pRepo, createTasksRepository(d), act);
-    const milestones = createMilestonesService(mRepo, pRepo, act, hooks, billingOn(d).triggers);
+    const milestones = createMilestonesService(
+      mRepo,
+      pRepo,
+      act,
+      hooks,
+      billingOn(d).triggers,
+      notifierOn(d, emailIds)
+    );
     return { milestones, uat: createUatService(uRepo, milestones, mRepo, pRepo, act, { appUrl }) };
   };
   const atomic = <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> =>
     opts.db.transaction((tx) => fn(wire(tx as unknown as Db)));
+  /** `atomic`, then send the emails it queued once they are committed (a submit, or a UAT write that submits). */
+  const atomicMail = async <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> => {
+    const ids: string[] = [];
+    const result = await opts.db.transaction((tx) => fn(wire(tx as unknown as Db, ids)));
+    if (ids.length > 0) await flushEmail(ids);
+    return result;
+  };
 
   const milestonesService: MilestonesService = {
     ...createMilestonesService(
@@ -292,15 +349,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       activity,
       createUatHooks(uatRepo, projectsRepo, tasksRepo, activity)
     ),
-    submit: (...a) => atomic((s) => s.milestones.submit(...a)),
+    submit: (...a) => atomicMail((s) => s.milestones.submit(...a)),
     approve: (...a) => atomic((s) => s.milestones.approve(...a)),
     requestChanges: (...a) => atomic((s) => s.milestones.requestChanges(...a)),
   };
   const uatService: UatService = {
     ...wire(opts.db).uat,
-    create: (...a) => atomic((s) => s.uat.create(...a)),
-    update: (...a) => atomic((s) => s.uat.update(...a)),
-    setResult: (...a) => atomic((s) => s.uat.setResult(...a)),
+    create: (...a) => atomicMail((s) => s.uat.create(...a)),
+    update: (...a) => atomicMail((s) => s.uat.update(...a)),
+    setResult: (...a) => atomicMail((s) => s.uat.setResult(...a)),
   };
   await app.register(notificationRoutes, {
     service: createNotificationsService(
@@ -327,14 +384,31 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     billing: createBillingService(createBillingRepository(opts.db), projectsRepo),
     invoices: billingOn(opts.db).invoices,
   });
-  await app.register(documentRoutes, {
-    service: createDocumentsService({
-      letterheads: createLetterheadRepository(opts.db),
-      billing: createBillingRepository(opts.db),
-      invoices: billingOn(opts.db).invoices,
-      presigner: letterheadPresigner,
-      authIssuer: env.AUTH_ISSUER,
-    }),
+  const documentsService = createDocumentsService({
+    letterheads: createLetterheadRepository(opts.db),
+    billing: createBillingRepository(opts.db),
+    invoices: billingOn(opts.db).invoices,
+    presigner: letterheadPresigner,
+    authIssuer: env.AUTH_ISSUER,
+  });
+  await app.register(documentRoutes, { service: documentsService });
+  const emailRepo = createEmailRepository(opts.db);
+  const emailJobs = {
+    appUrl: emailAppUrl,
+    ...(env.EMAIL_LINK_SECRET && { linkSecret: env.EMAIL_LINK_SECRET }),
+  };
+  await app.register(emailRoutes, {
+    service: createEmailPreferencesService(emailRepo, env.EMAIL_LINK_SECRET),
+  });
+  const dispatcher = createEmailDispatcher({
+    enabled: env.EMAIL_ENABLED,
+    repo: emailRepo,
+    transport: opts.emailTransport ?? createEmailTransport(env, app.log),
+    relevance: createRelevance(opts.db),
+    invoicePdf: (orgId, id) => documentsService.renderIssuedInvoicePdf(orgId, id),
+    from: env.EMAIL_FROM,
+    dailyBudget: env.EMAIL_DAILY_BUDGET,
+    log: app.log,
   });
   await app.register(uatRoutes, { service: uatService });
   await app.register(noteRoutes, {
@@ -374,9 +448,22 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         const today = utcToday();
         const snapshots = await takeDailySnapshots(opts.db, today);
         await billingTriggers.runDaily(jakartaToday());
+        // Reconcile even when email is off: rows wait as pending and go out once it is on.
+        await reconcileActionEmails(opts.db, emailRepo, jakartaToday(), emailJobs);
+        if (env.EMAIL_ENABLED)
+          await enqueueReminders(opts.db, emailRepo, jakartaToday(), emailJobs);
+        await flushEmail(undefined, EMAIL_CRON_BUDGET_MS);
         return snapshots;
       },
-      weekly: () => generateWeeklyUpdates(opts.db, previousMonday(utcToday())),
+      weekly: async () => {
+        const weekStart = previousMonday(utcToday());
+        const generated = await generateWeeklyUpdates(opts.db, weekStart);
+        if (env.EMAIL_ENABLED) {
+          await enqueueWeeklySummaries(opts.db, emailRepo, weekStart, emailJobs);
+        }
+        await flushEmail(undefined, EMAIL_CRON_BUDGET_MS);
+        return generated;
+      },
     },
   });
 

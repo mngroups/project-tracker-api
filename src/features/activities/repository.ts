@@ -55,8 +55,10 @@ export type UnseenRow = {
 
 export function createActivitiesRepository(db: Db) {
   return {
-    async insert(values: typeof activities.$inferInsert): Promise<void> {
-      await db.insert(activities).values(values);
+    async insert(values: typeof activities.$inferInsert): Promise<{ id: string }> {
+      const [row] = await db.insert(activities).values(values).returning({ id: activities.id });
+      if (!row) throw new Error("activity insert returned no row");
+      return row;
     },
 
     /** Keeps a note's activity excerpt in step with the edited note. */

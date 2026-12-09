@@ -59,3 +59,23 @@ export function callerOf(user: AuthUser | null | undefined): Caller {
     orgName: typeof orgName === "string" ? orgName : "",
   };
 }
+
+/**
+ * The org itself, for work no user started (cron, email retries). Org scope, no internal
+ * data, no management rights: it sees what a client of the org would, minus membership.
+ */
+export function systemCaller(orgId: string): Caller {
+  return {
+    userId: "system",
+    userName: "Sistem",
+    orgId,
+    canSeeInternal: false,
+    canManage: false,
+    canManageIntakes: false,
+    scope: "org",
+    roleLabel: "Sistem",
+    canManageBilling: false,
+    orgSlug: null,
+    orgName: "",
+  };
+}

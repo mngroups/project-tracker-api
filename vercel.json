@@ -4,6 +4,7 @@
   "buildCommand": "sh scripts/vercel-build.sh",
   "outputDirectory": "public",
   "regions": ["sin1"],
+  "functions": { "api/index.ts": { "maxDuration": 60 } },
   "crons": [
     { "path": "/internal/cron/daily", "schedule": "5 0 * * *" },
     { "path": "/internal/cron/weekly", "schedule": "15 0 * * 1" }

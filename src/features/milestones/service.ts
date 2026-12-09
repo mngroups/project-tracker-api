@@ -3,6 +3,7 @@ import type { Caller } from "../../auth-context.js";
 import type { MilestoneRow, UatSessionRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { BillingDecisionHook } from "../billing/triggers.js";
+import type { EmailNotifier } from "../email/notifier.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import type { MilestoneItem } from "../projects/schema.js";
 import { MESSAGES as PROJECT_MESSAGES, toMilestone } from "../projects/service.js";
@@ -48,7 +49,8 @@ export function createMilestonesService(
   projects: ProjectsRepository,
   activity: ActivityRecorder,
   uat?: UatDecisionHooks,
-  billing?: BillingDecisionHook
+  billing?: BillingDecisionHook,
+  email?: EmailNotifier
 ) {
   async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
     if (!(await projects.findProject(caller, projectId))) {
@@ -93,12 +95,20 @@ export function createMilestonesService(
     await projects.touch(caller.orgId, projectId);
     if (uat && session && decided) await uat.afterDecision(caller, session, row, action);
     if (billing && action === "approve") await billing.afterApprove(caller.orgId, id);
-    await activity.record(caller, {
+    const activityId = await activity.record(caller, {
       projectId,
       milestoneId: id,
       type: DECISION_TYPES[action],
       payload: { title: row.title, ...(action === "request_changes" && { note: text }) },
     });
+    if (email && action === "submit") {
+      await email.milestoneSubmitted(caller, {
+        projectId,
+        milestoneId: id,
+        title: row.title,
+        activityId,
+      });
+    }
     return present(caller, row);
   }
 

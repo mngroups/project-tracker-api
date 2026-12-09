@@ -89,6 +89,23 @@ describe("loadEnv", () => {
     expect(env.PORT).toBe(8080);
   });
 
+  it("email is off by default and needs no secret", () => {
+    const env = loadEnv(minimal);
+    expect(env.EMAIL_ENABLED).toBe(false);
+    expect(env.EMAIL_FROM).toBe("notifikasi@mngroup.id");
+    expect(env.EMAIL_DAILY_BUDGET).toBe(90);
+    expect(env.EMAIL_LINK_SECRET).toBeUndefined();
+  });
+
+  it("EMAIL_ENABLED=true requires EMAIL_LINK_SECRET of 32+ chars", () => {
+    expect(() => loadEnv({ ...minimal, EMAIL_ENABLED: "true" })).toThrow(/EMAIL_LINK_SECRET/);
+    expect(() =>
+      loadEnv({ ...minimal, EMAIL_ENABLED: "true", EMAIL_LINK_SECRET: "short" })
+    ).toThrow(/EMAIL_LINK_SECRET/);
+    const env = loadEnv({ ...minimal, EMAIL_ENABLED: "true", EMAIL_LINK_SECRET: "x".repeat(32) });
+    expect(env.EMAIL_ENABLED).toBe(true);
+  });
+
   it("accepts the committed .env.example", () => {
     const example = parseEnv(readFileSync(join(import.meta.dirname, "../../.env.example"), "utf8"));
     expect(() => loadEnv(example)).not.toThrow();

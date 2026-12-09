@@ -67,6 +67,44 @@ letterhead), records payments with withheld PPh 23, and clients see issued invoi
 - **Try it:** `pnpm tsx scripts/render-sample-invoice.ts <letterhead.png> [logo.png] [out.pdf]`.
   `pnpm db:seed` gives DEMO-01 a DP 30/40/30 schedule with a paid DP and an issued second term.
 
+## Client emails
+
+Clients get email through [Resend](https://resend.com) when something needs them. Every email is
+a row in `email_outbox` first (unique `dedupe_key` per org, so nothing is sent twice), then a
+best-effort send inside the same request or cron run. There are no background jobs.
+
+| Kind                | When                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `approval_request`  | A milestone is submitted. Goes to project members except the submitter                |
+| `invoice_issued`    | An invoice is issued. Goes to `billing_email` plus members, with the PDF attached     |
+| `approval_reminder` | Daily cron: 3, 6, 9… days after the latest submit, while still awaiting approval      |
+| `invoice_reminder`  | Daily cron: 3 days before due, on the due date, then 1, 8, 15… days overdue (Jakarta) |
+| `weekly_summary`    | Weekly cron: one per member of each project with a `weekly_updates` row, opt-out link |
+- **Kill switch:** `EMAIL_ENABLED=false` (the default). Action emails still queue and the daily
+  reconcile fills any that a crash lost, so turning it on later sends what is still relevant.
+- **Budget:** at most `EMAIL_DAILY_BUDGET` sends per Jakarta day. Over budget, rows stay
+  `pending` and go in priority order (invoice issued, approval, invoice reminder, approval
+  reminder, weekly) on the next flush. A row older than its max age (3 days for action emails,
+  1 for reminders, 2 for weekly) is `skipped` as `stale`.
+- **Relevance:** right before sending, a row is re-checked: an approval whose milestone is no
+  longer awaiting approval, or an invoice now paid or void, is `skipped` as `irrelevant`. Invoice
+  emails show the outstanding amount read live.
+- **Unsubscribe:** only the weekly summary can be turned off, through
+  `${APP_URL}/email/berhenti?t=<token>` (FE page) or one-click `POST /v1/email/unsubscribe?t=`.
+  The token is an HMAC of org + address (`EMAIL_LINK_SECRET`) and never appears in request logs.
+- **Reading the outbox:** `status` is `pending`, `sent` (`provider_id` = Resend id), `failed`
+  (after 5 attempts) or `skipped`. `last_error` holds the provider error or the skip reason.
+  Quota and rate-limit errors (429) defer without using an attempt.
+
+  ```sql
+  select kind, status, attempts, last_error, created_at from email_outbox
+  where org_id = '<org>' order by created_at desc limit 20;
+  ```
+
+- **Smoke test against Resend:** set `RESEND_API_KEY`, `EMAIL_ENABLED=true` and
+  `EMAIL_REDIRECT_TO=<your inbox>`, then issue an invoice. One email arrives, subject prefixed
+  `[→ <original recipients>]`, PDF attached.
+
 ## New app from this template
 
 1. Copy the repo and rename `name` in `package.json`.
@@ -116,6 +154,13 @@ In routes that have a response schema, **call** `reply.ok(...)` and don't `retur
 | `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`                   | – / `false`                             | For S3-compatible storage such as RustFS                                                                                                                                                             |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`             | –                                       | Set both or neither. With neither, the AWS credential chain is used                                                                                                                                  |
 | `UPLOAD_MAX_BYTES`, `UPLOAD_ALLOWED_TYPES`             | `26214400`, PDF/images/Office/zip/text  | Limits for presigned uploads                                                                                                                                                                         |
+| `EMAIL_ENABLED`                                        | `false`                                 | Kill switch for client emails. Off: action emails still queue in `email_outbox`, nothing is sent; reminders and weekly summaries are not queued                                                      |
+| `EMAIL_FROM`                                           | `notifikasi@mngroup.id`                 | Sender address (domain verified in Resend)                                                                                                                                                           |
+| `EMAIL_REDIRECT_TO`                                    | –                                       | Non-production: every email goes to this inbox, original recipients in the subject                                                                                                                   |
+| `EMAIL_LINK_SECRET`                                    | required when `EMAIL_ENABLED=true`      | At least 32 chars. Signs unsubscribe links                                                                                                                                                           |
+| `EMAIL_DAILY_BUDGET`                                   | `90`                                    | Max emails per Jakarta day (Resend free tier: 100/day)                                                                                                                                               |
+| `APP_URL`                                              | first `CORS_ORIGINS` entry              | FE base URL for links in emails                                                                                                                                                                      |
+| `RESEND_API_KEY`                                       | –                                       | Unset: emails are only logged (local dev)                                                                                                                                                            |
 
 An empty value counts as unset. A bad env fails at boot, and the error names the keys but never their values.
 
