@@ -5,13 +5,22 @@ import {
   addMember,
   bearer,
   fakePresignerFor,
+  ORG_A,
+  ORG_B,
   startTestIssuer,
   testEnv,
   tokenFor,
 } from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
+import { createActivityRecorder } from "../../activities/recorder.js";
+import { createActivitiesRepository } from "../../activities/repository.js";
+import { createInvoicesService } from "../../billing/invoices.js";
+import { createBillingRepository } from "../../billing/repository.js";
+import { createProjectsRepository } from "../../projects/repository.js";
+import { createLetterheadRepository } from "../letterhead-repository.js";
 import { DEFAULT_LAYOUT } from "../render.js";
+import { createDocumentsService } from "../service.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
@@ -142,6 +151,42 @@ describe("letterheads", () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers["content-type"]).toBe("application/pdf");
     expect(res.rawPayload.subarray(0, 4).toString()).toBe("%PDF");
+  });
+});
+
+/** The documents service over the test db, as the email dispatcher uses it (no caller). */
+function documentsOver(d: Db) {
+  const billing = createBillingRepository(d);
+  return createDocumentsService({
+    letterheads: createLetterheadRepository(d),
+    billing,
+    invoices: createInvoicesService(
+      billing,
+      createProjectsRepository(d),
+      createActivityRecorder(createActivitiesRepository(d))
+    ),
+    presigner: presignerFor("letterheads"),
+    authIssuer: issuer.issuer(),
+  });
+}
+
+describe("renderIssuedInvoicePdf", () => {
+  it("renders an issued invoice for its org without a caller", async () => {
+    const { inv } = await issuedInvoice();
+    await call(pm, "POST", `/v1/invoices/${inv}/issue`, { issue_date: "2026-12-07" });
+    const out = await documentsOver(db).renderIssuedInvoicePdf(ORG_A, inv);
+    expect(out?.filename).toBe("INV-2026-12-0001.pdf");
+    expect(out?.pdf.subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("returns null for a draft or void invoice, and for another org's invoice", async () => {
+    const { inv } = await issuedInvoice();
+    const docs = documentsOver(db);
+    expect(await docs.renderIssuedInvoicePdf(ORG_A, inv)).toBeNull();
+    await call(pm, "POST", `/v1/invoices/${inv}/issue`, {});
+    expect(await docs.renderIssuedInvoicePdf(ORG_B, inv)).toBeNull();
+    await call(pm, "POST", `/v1/invoices/${inv}/void`);
+    expect(await docs.renderIssuedInvoicePdf(ORG_A, inv)).toBeNull();
   });
 });
 

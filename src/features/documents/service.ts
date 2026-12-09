@@ -1,6 +1,6 @@
 import { AppError } from "@mono/server-kit";
 import type { Presigner } from "../../app.js";
-import type { Caller } from "../../auth-context.js";
+import { type Caller, systemCaller } from "../../auth-context.js";
 import type { LetterheadRow } from "../../db/schema/index.js";
 import type { InvoicesService } from "../billing/invoices.js";
 import { computeTotals } from "../billing/money.js";
@@ -38,6 +38,8 @@ const snapshotOf = (row: LetterheadRow): LetterheadSnapshot => ({
   s3Key: row.s3Key,
   layout: row.layout as LetterheadLayout,
 });
+
+const MAILABLE = new Set(["issued", "partially_paid", "paid"]);
 
 /** `INV/2026/12/0001` → `INV-2026-12-0001.pdf`. */
 export const pdfFilename = (number: string | null) =>
@@ -218,6 +220,25 @@ export function createDocumentsService(d: DocumentsDeps) {
       }
       const draft = invoice.status === "draft" || invoice.status === "void";
       return { filename: pdfFilename(invoice.number), pdf: await render(invoice, snapshot, draft) };
+    },
+
+    /**
+     * An issued invoice's PDF with no user (email attachments from cron or retries). Null for
+     * a draft, a void invoice, or one outside the org: those must never be mailed.
+     */
+    async renderIssuedInvoicePdf(
+      orgId: string,
+      id: string
+    ): Promise<{ filename: string; pdf: Buffer } | null> {
+      const invoice = await d.invoices.get(systemCaller(orgId), id).catch((error: unknown) => {
+        if (error instanceof AppError && error.code === 404) return null;
+        throw error;
+      });
+      if (!invoice?.snapshot || !MAILABLE.has(invoice.status)) return null;
+      return {
+        filename: pdfFilename(invoice.number),
+        pdf: await render(invoice, invoice.snapshot, false),
+      };
     },
   };
 }
