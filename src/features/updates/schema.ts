@@ -20,3 +20,4 @@ export const weeklyUpdateSchema = z.object({
 });
 
 export type WeeklyUpdateItem = z.infer<typeof weeklyUpdateSchema>;
+export type WeeklySummary = z.infer<typeof weeklySummarySchema>;
