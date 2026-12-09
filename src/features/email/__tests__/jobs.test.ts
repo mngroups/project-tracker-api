@@ -221,7 +221,15 @@ describe("weekly summary", () => {
     ]);
     const row = rows.find((r) => r.recipients[0] === "client-1@example.test");
     expect(row?.projectId).toBe(projectId);
-    const data = row?.data as { unsubscribeHref: string; openInvoices: unknown[]; weekEnd: string };
+    const data = row?.data as {
+      unsubscribeHref: string;
+      oneClickHref: string;
+      openInvoices: unknown[];
+      weekEnd: string;
+    };
+    expect(data.oneClickHref).toBe(
+      data.unsubscribeHref.replace("/email/berhenti?", "/email/unsubscribe?")
+    );
     expect(data.weekEnd).toBe("2026-12-06");
     expect(data.openInvoices).toHaveLength(1);
     const token = new URL(data.unsubscribeHref).searchParams.get("t") ?? "";

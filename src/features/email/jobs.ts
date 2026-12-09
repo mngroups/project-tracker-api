@@ -316,6 +316,7 @@ export async function enqueueWeeklySummaries(
           openInvoices: openList,
           href: `${ctx.appUrl}/projects/${u.projectId}`,
           unsubscribeHref: `${ctx.appUrl}/email/berhenti?t=${encodeURIComponent(token)}`,
+          oneClickHref: `${ctx.appUrl}/email/unsubscribe?t=${encodeURIComponent(token)}`,
           fromName: c.fromName,
           replyTo: c.replyTo,
         },

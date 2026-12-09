@@ -75,7 +75,7 @@ export function createEmailDispatcher(d: EmailDispatcherDeps) {
     };
     if (data.kind === "weekly_summary") {
       email.headers = {
-        "List-Unsubscribe": `<${data.unsubscribeHref}>`,
+        "List-Unsubscribe": `<${data.oneClickHref ?? data.unsubscribeHref}>`,
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
       };
     }

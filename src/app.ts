@@ -278,22 +278,26 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const appUrl = env.CORS_ORIGINS[0];
   const emailAppUrl = env.APP_URL ?? appUrl ?? "";
   // Emails go out within the request (no background jobs): best effort, bounded by a deadline.
-  const EMAIL_BUDGET_MS = 8000;
-  const flushEmail = async (ids?: string[]) => {
+  // A request only sends its own rows; the crons drain the rest with a longer budget (the
+  // function's maxDuration in vercel.json is 60s).
+  const EMAIL_REQUEST_BUDGET_MS = 8000;
+  const EMAIL_CRON_BUDGET_MS = 45_000;
+  const flushEmail = async (ids?: string[], deadlineMs = EMAIL_REQUEST_BUDGET_MS) => {
     try {
-      await dispatcher.flush({ ...(ids && { ids }), deadlineMs: EMAIL_BUDGET_MS });
+      await dispatcher.flush({ ...(ids && { ids }), deadlineMs });
     } catch (err) {
       app.log.error({ err: (err as Error).name }, "email flush failed");
     }
   };
-  // On the root connection the notifier sends right away; inside a transaction it only enqueues
-  // and the wrapper below flushes after commit.
-  const notifierOn = (d: Db) =>
+  // On the root connection the notifier sends right away; inside a transaction it only enqueues,
+  // collects the new row ids, and `atomicMail` sends exactly those after commit.
+  const notifierOn = (d: Db, collect?: string[]) =>
     createEmailNotifier({
       db: d,
       appUrl: emailAppUrl,
       log: app.log,
-      ...(d === opts.db && { flush: flushEmail }),
+      ...(d === opts.db && !collect && { flush: flushEmail }),
+      ...(collect && { collect: (ids: string[]) => void collect.push(...ids) }),
     });
   const letterheadPresigner = (opts.presignerFor ?? ((p: string) => presignerFromEnv(env, p)))(
     "letterheads"
@@ -312,7 +316,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     });
     return { invoices, triggers: createBillingTriggers(bRepo, invoices) };
   };
-  const wire = (d: Db) => {
+  const wire = (d: Db, emailIds?: string[]) => {
     const act = createActivityRecorder(createActivitiesRepository(d));
     const pRepo = createProjectsRepository(d);
     const mRepo = createMilestonesRepository(d);
@@ -324,12 +328,19 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       act,
       hooks,
       billingOn(d).triggers,
-      notifierOn(d)
+      notifierOn(d, emailIds)
     );
     return { milestones, uat: createUatService(uRepo, milestones, mRepo, pRepo, act, { appUrl }) };
   };
   const atomic = <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> =>
     opts.db.transaction((tx) => fn(wire(tx as unknown as Db)));
+  /** `atomic`, then send the emails it queued once they are committed (a submit, or a UAT write that submits). */
+  const atomicMail = async <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> => {
+    const ids: string[] = [];
+    const result = await opts.db.transaction((tx) => fn(wire(tx as unknown as Db, ids)));
+    if (ids.length > 0) await flushEmail(ids);
+    return result;
+  };
 
   const milestonesService: MilestonesService = {
     ...createMilestonesService(
@@ -338,19 +349,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       activity,
       createUatHooks(uatRepo, projectsRepo, tasksRepo, activity)
     ),
-    submit: async (...a) => {
-      const item = await atomic((s) => s.milestones.submit(...a));
-      await flushEmail();
-      return item;
-    },
+    submit: (...a) => atomicMail((s) => s.milestones.submit(...a)),
     approve: (...a) => atomic((s) => s.milestones.approve(...a)),
     requestChanges: (...a) => atomic((s) => s.milestones.requestChanges(...a)),
   };
   const uatService: UatService = {
     ...wire(opts.db).uat,
-    create: (...a) => atomic((s) => s.uat.create(...a)),
-    update: (...a) => atomic((s) => s.uat.update(...a)),
-    setResult: (...a) => atomic((s) => s.uat.setResult(...a)),
+    create: (...a) => atomicMail((s) => s.uat.create(...a)),
+    update: (...a) => atomicMail((s) => s.uat.update(...a)),
+    setResult: (...a) => atomicMail((s) => s.uat.setResult(...a)),
   };
   await app.register(notificationRoutes, {
     service: createNotificationsService(
@@ -445,7 +452,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         await reconcileActionEmails(opts.db, emailRepo, jakartaToday(), emailJobs);
         if (env.EMAIL_ENABLED)
           await enqueueReminders(opts.db, emailRepo, jakartaToday(), emailJobs);
-        await flushEmail();
+        await flushEmail(undefined, EMAIL_CRON_BUDGET_MS);
         return snapshots;
       },
       weekly: async () => {
@@ -454,7 +461,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         if (env.EMAIL_ENABLED) {
           await enqueueWeeklySummaries(opts.db, emailRepo, weekStart, emailJobs);
         }
-        await flushEmail();
+        await flushEmail(undefined, EMAIL_CRON_BUDGET_MS);
         return generated;
       },
     },

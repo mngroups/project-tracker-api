@@ -89,6 +89,7 @@ function weekly(key: string): NewEmail {
       openInvoices: [],
       href: "https://app.test/p",
       unsubscribeHref: "https://app.test/email/berhenti?t=tok",
+      oneClickHref: "https://app.test/email/unsubscribe?t=tok",
       fromName: "PT Acme",
       replyTo: null,
     },
@@ -255,7 +256,8 @@ describe("email dispatcher", () => {
     await dispatcher.flush();
     const byKind = Object.fromEntries(sent.map((e) => [e.subject.split(" ")[0], e.headers]));
     expect(byKind.Update).toEqual({
-      "List-Unsubscribe": "<https://app.test/email/berhenti?t=tok>",
+      // RFC 8058: mail clients POST here, so it must be the endpoint that acts on a POST.
+      "List-Unsubscribe": "<https://app.test/email/unsubscribe?t=tok>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     });
     expect(byKind.Perlu).toBeUndefined();

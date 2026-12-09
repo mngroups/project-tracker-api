@@ -17,6 +17,8 @@ export type EmailNotifierDeps = {
    * visible to the dispatcher until commit, so the caller flushes after committing.
    */
   flush?: (ids: string[]) => Promise<unknown>;
+  /** Receives the ids enqueued inside a transaction, for the caller to flush after commit. */
+  collect?: (ids: string[]) => void;
 };
 
 /** Project members' emails (minus one user), plus the project's billing email when asked. */
@@ -80,6 +82,7 @@ export function createEmailNotifier(deps: EmailNotifierDeps) {
         const row = await build(tx);
         return row ? createEmailRepository(tx).enqueue([row]) : [];
       });
+      if (inserted.length > 0) deps.collect?.(inserted);
       if (deps.flush && inserted.length > 0) await deps.flush(inserted);
     } catch (err) {
       deps.log.error({ ...ids, err: (err as Error).name }, "email enqueue failed");

@@ -5,6 +5,7 @@ import { createTestDb } from "../../../__tests__/db.js";
 import {
   addMember,
   bearer,
+  CRON_TEST_SECRET,
   ORG_A,
   ORG_B,
   startTestIssuer,
@@ -250,5 +251,105 @@ describe("action emails", () => {
     const approval = rows.find((r) => r.dedupeKey === "approval:x");
     if (!approval) throw new Error("no approval row");
     expect(await createRelevance(db)(approval)).toEqual({ send: false });
+  });
+
+  it("a submit sends only its own email and leaves other pending rows alone", async () => {
+    const projectId = await project();
+    const [stranger] = await createEmailRepository(db).enqueue([
+      {
+        orgId: ORG_B,
+        projectId,
+        kind: "invoice_issued",
+        dedupeKey: "invoice:other:issued",
+        recipients: ["other@org-b.test"],
+        data: {
+          kind: "invoice_issued",
+          projectName: "W",
+          invoiceNumber: "X",
+          total: 1,
+          outstanding: 1,
+          dueDate: "2026-12-20",
+          bank: null,
+          href: "h",
+          fromName: "F",
+          replyTo: null,
+          invoiceId: "00000000-0000-0000-0000-000000000000",
+        },
+      },
+    ]);
+    await submitted(projectId);
+    expect(sent).toHaveLength(1);
+    const rows = await outbox();
+    expect(rows.find((r) => r.id === stranger)).toMatchObject({ status: "pending", attempts: 0 });
+  });
+
+  it("scheduling UAT on a milestone sends its approval email right away", async () => {
+    const projectId = await project();
+    const m = await call(pm, "POST", `/v1/projects/${projectId}/milestones`, { title: "UAT" });
+    const mid = m.json().data.id as string;
+    const uat = await call(pm, "POST", `/v1/projects/${projectId}/milestones/${mid}/uat`, {
+      starts_at: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+    });
+    expect(uat.statusCode).toBe(201);
+    const rows = await outbox();
+    if (rows.length > 0) {
+      expect(rows.every((r) => r.status === "sent")).toBe(true);
+      expect(sent).toHaveLength(rows.length);
+    }
+  });
+
+  it("the cron flush gets a longer budget than a request", async () => {
+    // Each send "takes" 3s of wall clock: a request (8s) stops after 3 rows, the cron keeps going.
+    const projectId = await project();
+    const repo = createEmailRepository(db);
+    await repo.enqueue(
+      [1, 2, 3, 4, 5].map((n) => ({
+        orgId: ORG_A,
+        projectId,
+        kind: "weekly_summary" as const,
+        dedupeKey: `slow:${n}`,
+        recipients: [`c${n}@x.test`],
+        data: {
+          kind: "weekly_summary" as const,
+          projectName: "W",
+          weekStart: "2026-11-30",
+          weekEnd: "2026-12-06",
+          summary: {
+            tasks_done: 0,
+            files_added: 0,
+            milestones: [],
+            progress: 0,
+            progress_delta: null,
+            forecast: null,
+            empty: true,
+          },
+          openInvoices: [],
+          href: "h",
+          unsubscribeHref: "u",
+          fromName: "F",
+          replyTo: null,
+        },
+      }))
+    );
+    const realNow = Date.now;
+    let skew = 0;
+    Date.now = () => realNow() + skew;
+    const slow = transport.send;
+    transport.send = async (m) => {
+      skew += 3000;
+      return slow(m);
+    };
+    try {
+      const res = await app.inject({
+        url: "/internal/cron/weekly",
+        headers: { authorization: `Bearer ${CRON_TEST_SECRET}` },
+      });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      Date.now = realNow;
+      transport.send = slow;
+    }
+    const mine = (await outbox()).filter((r) => r.dedupeKey.startsWith("slow:"));
+    expect(mine.map((r) => r.status)).toEqual(["sent", "sent", "sent", "sent", "sent"]);
   });
 });

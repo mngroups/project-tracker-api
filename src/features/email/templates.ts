@@ -31,7 +31,10 @@ export type EmailData =
       summary: WeeklySummary;
       openInvoices: { number: string; outstanding: number; dueDate: string }[];
       href: string;
+      /** The FE page (body link). */
       unsubscribeHref: string;
+      /** RFC 8058 one-click target for the List-Unsubscribe header; rows queued before it existed fall back to the page. */
+      oneClickHref?: string;
     };
 
 export type RenderedEmail = { subject: string; html: string; text: string };
