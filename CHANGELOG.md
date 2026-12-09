@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1](https://github.com/mngroups/project-tracker-api/compare/v0.3.0...v0.3.1) (2026-12-09)
+
+### Fixed
+
+* presign uploads as a signed PUT so Backblaze B2 accepts them ([#11](https://github.com/mngroups/project-tracker-api/issues/11)) ([261270f](https://github.com/mngroups/project-tracker-api/commit/261270f020d35ebae0d1dfa07ac0b88a1d2c2396))
+
 ## [0.3.0](https://github.com/mngroups/project-tracker-api/compare/v0.2.0...v0.3.0) (2026-12-08)
 
 ### Added
