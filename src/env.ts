@@ -80,6 +80,21 @@ export const envSchema = z
       "text/plain",
       "text/csv",
     ]),
+
+    // Client emails (see README "Client emails"). Off by default: rows queue, nothing sends.
+    EMAIL_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    EMAIL_FROM: z.email().default("notifikasi@mngroup.id"),
+    // Non-production: every email goes to this one inbox instead.
+    EMAIL_REDIRECT_TO: z.email().optional(),
+    // Signs unsubscribe links. Required once EMAIL_ENABLED is true.
+    EMAIL_LINK_SECRET: z.string().min(32).optional(),
+    EMAIL_DAILY_BUDGET: int(90),
+    // Base URL of the FE for links in emails; defaults to the first CORS origin.
+    APP_URL: z.url().optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
@@ -87,6 +102,13 @@ export const envSchema = z
         code: "custom",
         path: [env.S3_ACCESS_KEY_ID ? "S3_SECRET_ACCESS_KEY" : "S3_ACCESS_KEY_ID"],
         message: "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together",
+      });
+    }
+    if (env.EMAIL_ENABLED && !env.EMAIL_LINK_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EMAIL_LINK_SECRET"],
+        message: "EMAIL_LINK_SECRET is required when EMAIL_ENABLED is true",
       });
     }
   });
