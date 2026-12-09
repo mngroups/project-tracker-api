@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { InvoiceRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
+import type { EmailNotifier } from "../email/notifier.js";
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
 import { computeTotals, paymentStatus } from "./money.js";
 import type { BillingRepository, NewItem } from "./repository.js";
@@ -61,6 +62,8 @@ const PAYABLE = new Set(["issued", "partially_paid", "paid"]);
 export type InvoicesDeps = {
   /** The org's letterhead for invoices (default or invoice-specific); none until Task 9 wires it. */
   letterheadFor?: (orgId: string) => Promise<LetterheadSnapshot | null>;
+  /** Emails the client once an invoice is issued; never throws. */
+  email?: EmailNotifier;
 };
 
 /** Business logic of invoices: no Fastify, no SQL. */
@@ -267,6 +270,15 @@ export function createInvoicesService(
         type: "invoice_issued",
         payload: { number: row.number, total: row.total },
       });
+      if (deps.email && row.number && row.dueDate) {
+        await deps.email.invoiceIssued(caller, {
+          id: row.id,
+          projectId: row.projectId,
+          number: row.number,
+          total: row.total,
+          dueDate: row.dueDate,
+        });
+      }
       return present(caller, row);
     },
 

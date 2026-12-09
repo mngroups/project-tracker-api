@@ -44,6 +44,10 @@ import { cronRoutes } from "./features/cron/routes.js";
 import { createLetterheadRepository } from "./features/documents/letterhead-repository.js";
 import { documentRoutes } from "./features/documents/routes.js";
 import { createDocumentsService } from "./features/documents/service.js";
+import { createEmailDispatcher } from "./features/email/dispatcher.js";
+import { createEmailNotifier } from "./features/email/notifier.js";
+import { createRelevance } from "./features/email/relevance.js";
+import { createEmailRepository } from "./features/email/repository.js";
 import { createHomeRepository } from "./features/home/repository.js";
 import { homeRoutes } from "./features/home/routes.js";
 import { createHomeService } from "./features/home/service.js";
@@ -79,6 +83,7 @@ import { createUpdatesRepository } from "./features/updates/repository.js";
 import { updateRoutes } from "./features/updates/routes.js";
 import { createUpdatesService } from "./features/updates/service.js";
 import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
+import { createEmailTransport, type EmailTransport } from "./integrations/email/transport.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -98,6 +103,8 @@ export type BuildAppOptions = {
   presignerFor?: (keyPrefix: string) => Presigner;
   /** Where pino writes (tests capture it); default stdout. */
   logStream?: { write(msg: string): void };
+  /** Sends email; default from env (Resend, or the log when no key is set). Tests inject a fake. */
+  emailTransport?: EmailTransport;
 };
 
 function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
@@ -259,6 +266,25 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // A milestone decision and a UAT write touch several tables: run them in one transaction, on
   // services built over the transaction's connection.
   const appUrl = env.CORS_ORIGINS[0];
+  const emailAppUrl = env.APP_URL ?? appUrl ?? "";
+  // Emails go out within the request (no background jobs): best effort, bounded by a deadline.
+  const EMAIL_BUDGET_MS = 8000;
+  const flushEmail = async (ids?: string[]) => {
+    try {
+      await dispatcher.flush({ ...(ids && { ids }), deadlineMs: EMAIL_BUDGET_MS });
+    } catch (err) {
+      app.log.error({ err: (err as Error).name }, "email flush failed");
+    }
+  };
+  // On the root connection the notifier sends right away; inside a transaction it only enqueues
+  // and the wrapper below flushes after commit.
+  const notifierOn = (d: Db) =>
+    createEmailNotifier({
+      db: d,
+      appUrl: emailAppUrl,
+      log: app.log,
+      ...(d === opts.db && { flush: flushEmail }),
+    });
   const letterheadPresigner = (opts.presignerFor ?? ((p: string) => presignerFromEnv(env, p)))(
     "letterheads"
   );
@@ -270,7 +296,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const act = createActivityRecorder(createActivitiesRepository(d));
     const bRepo = createBillingRepository(d);
     const pRepo = createProjectsRepository(d);
-    const invoices = createInvoicesService(bRepo, pRepo, act, { letterheadFor });
+    const invoices = createInvoicesService(bRepo, pRepo, act, {
+      letterheadFor,
+      email: notifierOn(d),
+    });
     return { invoices, triggers: createBillingTriggers(bRepo, invoices) };
   };
   const wire = (d: Db) => {
@@ -279,7 +308,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const mRepo = createMilestonesRepository(d);
     const uRepo = createUatRepository(d);
     const hooks = createUatHooks(uRepo, pRepo, createTasksRepository(d), act);
-    const milestones = createMilestonesService(mRepo, pRepo, act, hooks, billingOn(d).triggers);
+    const milestones = createMilestonesService(
+      mRepo,
+      pRepo,
+      act,
+      hooks,
+      billingOn(d).triggers,
+      notifierOn(d)
+    );
     return { milestones, uat: createUatService(uRepo, milestones, mRepo, pRepo, act, { appUrl }) };
   };
   const atomic = <T>(fn: (s: ReturnType<typeof wire>) => Promise<T>): Promise<T> =>
@@ -292,7 +328,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       activity,
       createUatHooks(uatRepo, projectsRepo, tasksRepo, activity)
     ),
-    submit: (...a) => atomic((s) => s.milestones.submit(...a)),
+    submit: async (...a) => {
+      const item = await atomic((s) => s.milestones.submit(...a));
+      await flushEmail();
+      return item;
+    },
     approve: (...a) => atomic((s) => s.milestones.approve(...a)),
     requestChanges: (...a) => atomic((s) => s.milestones.requestChanges(...a)),
   };
@@ -327,14 +367,23 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     billing: createBillingService(createBillingRepository(opts.db), projectsRepo),
     invoices: billingOn(opts.db).invoices,
   });
-  await app.register(documentRoutes, {
-    service: createDocumentsService({
-      letterheads: createLetterheadRepository(opts.db),
-      billing: createBillingRepository(opts.db),
-      invoices: billingOn(opts.db).invoices,
-      presigner: letterheadPresigner,
-      authIssuer: env.AUTH_ISSUER,
-    }),
+  const documentsService = createDocumentsService({
+    letterheads: createLetterheadRepository(opts.db),
+    billing: createBillingRepository(opts.db),
+    invoices: billingOn(opts.db).invoices,
+    presigner: letterheadPresigner,
+    authIssuer: env.AUTH_ISSUER,
+  });
+  await app.register(documentRoutes, { service: documentsService });
+  const dispatcher = createEmailDispatcher({
+    enabled: env.EMAIL_ENABLED,
+    repo: createEmailRepository(opts.db),
+    transport: opts.emailTransport ?? createEmailTransport(env, app.log),
+    relevance: createRelevance(opts.db),
+    invoicePdf: (orgId, id) => documentsService.renderIssuedInvoicePdf(orgId, id),
+    from: env.EMAIL_FROM,
+    dailyBudget: env.EMAIL_DAILY_BUDGET,
+    log: app.log,
   });
   await app.register(uatRoutes, { service: uatService });
   await app.register(noteRoutes, {

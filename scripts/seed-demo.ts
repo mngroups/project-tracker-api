@@ -739,7 +739,7 @@ export async function seedBilling(db: Db, orgId: string, today: string): Promise
   const projectsRepo = createProjectsRepository(db);
   const billing = createBillingService(repo, projectsRepo);
   // No feed entries: the seed rebuilds the demo feed on every run and would drop them.
-  const quiet = { record: async () => {} };
+  const quiet = { record: async () => "" };
   const invoices = createInvoicesService(repo, projectsRepo, quiet);
   if (!(await billing.getProfile(caller))) {
     await billing.putProfile(caller, {
