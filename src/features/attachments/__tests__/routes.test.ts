@@ -34,7 +34,7 @@ const presign = (
 ) => app.inject({ method: "POST", url: "/v1/attachments/presign", headers, payload });
 
 describe("POST /v1/attachments/presign", () => {
-  it("returns a presigned POST the FE can parse", async () => {
+  it("returns a presigned PUT the FE can parse", async () => {
     const res = await presign({
       filename: "laporan.pdf",
       content_type: "application/pdf",
@@ -43,7 +43,11 @@ describe("POST /v1/attachments/presign", () => {
     expect(res.statusCode).toBe(200);
     const data = presignResponseSchema.parse(res.json().data);
     expect(data.s3_key).toMatch(/^uploads\/[0-9a-f-]{36}\/laporan\.pdf$/);
-    expect(data.presign_url).toBe("http://localhost:9002/monexa-test");
+    const url = new URL(data.presign_url);
+    expect(`${url.origin}${url.pathname}`).toBe(`http://localhost:9002/monexa-test/${data.s3_key}`);
+    expect(url.searchParams.get("x-id")).toBe("PutObject");
+    expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("content-length;content-type;host");
+    expect(data.fields).toBeUndefined();
   });
 
   it("enforces the configured size and type limits", async () => {
