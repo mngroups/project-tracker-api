@@ -16,7 +16,7 @@ services:
       retries: 10
 
   # S3-compatible storage. MinIO no longer publishes community images, so local dev
-  # uses RustFS (MinIO-compatible API, incl. presigned POST and bucket CORS).
+  # uses RustFS (MinIO-compatible API, incl. presigned PUT and bucket CORS).
   storage:
     image: rustfs/rustfs:1.0.6
     environment:
