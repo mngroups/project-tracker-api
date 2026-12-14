@@ -85,6 +85,13 @@
       "when": 1796801514048,
       "tag": "0011_odd_starhawk",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797218448096,
+      "tag": "0012_bitter_the_enforcers",
+      "breakpoints": true
     }
   ]
 }

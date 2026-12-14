@@ -1,0 +1,4 @@
+ALTER TABLE "activities" DROP CONSTRAINT "activities_type_check";--> statement-breakpoint
+ALTER TABLE "projects" ADD COLUMN "kind" text DEFAULT 'client' NOT NULL;--> statement-breakpoint
+ALTER TABLE "activities" ADD CONSTRAINT "activities_type_check" CHECK ("activities"."type" in ('task_completed', 'task_reopened', 'milestone_started', 'milestone_submitted', 'milestone_approved', 'milestone_completed', 'milestone_reopened', 'milestone_changes_requested', 'file_uploaded', 'note_posted', 'project_status_changed', 'project_health_changed', 'target_date_changed', 'project_created_from_intake', 'uat_scheduled', 'uat_scenario_failed', 'uat_completed', 'invoice_issued', 'invoice_voided', 'invoice_payment_recorded'));--> statement-breakpoint
+ALTER TABLE "projects" ADD CONSTRAINT "projects_kind_check" CHECK ("projects"."kind" in ('client', 'internal'));

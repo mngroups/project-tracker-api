@@ -43,6 +43,7 @@ const toListItem = (row: ProjectRow, c: Counts): ProjectListItem => ({
   id: row.id,
   code: row.code,
   name: row.name,
+  kind: row.kind,
   status: row.status,
   health: row.health,
   start_date: row.startDate,
@@ -137,6 +138,7 @@ export function createProjectsService(
 
   const values = (body: UpdateBody) => ({
     ...(body.name !== undefined && { name: body.name }),
+    ...(body.kind !== undefined && { kind: body.kind }),
     ...(body.description !== undefined && { description: body.description }),
     ...(body.status !== undefined && { status: body.status }),
     ...(body.health !== undefined && { health: body.health }),
@@ -157,6 +159,7 @@ export function createProjectsService(
         search: q.search || undefined,
         status: q.status,
         health: q.health,
+        kind: q.kind,
       });
       return { items: rows.map((r) => toListItem(r, r)), total };
     },

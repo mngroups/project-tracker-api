@@ -25,6 +25,8 @@ export const PROJECT_STATUSES = [
   "cancelled",
 ] as const;
 export const PROJECT_HEALTHS = ["on_track", "at_risk", "off_track"] as const;
+/** `internal`: the team's own work: no client, no billing, milestones finish without approval. */
+export const PROJECT_KINDS = ["client", "internal"] as const;
 export const MILESTONE_STATUSES = [
   "pending",
   "in_progress",
@@ -51,6 +53,7 @@ export const projects = pgTable(
     orgId: orgId(),
     code: varchar("code", { length: 20 }).notNull(),
     name: varchar("name", { length: 150 }).notNull(),
+    kind: text("kind", { enum: PROJECT_KINDS }).notNull().default("client"),
     description: varchar("description", { length: 2000 }).notNull().default(""),
     /** The Discovery this project came from, if any. */
     intakeId: uuid("intake_id").references((): AnyPgColumn => intakes.id, { onDelete: "set null" }),
@@ -97,6 +100,7 @@ export const projects = pgTable(
       sql`${t.status} in ('planning', 'in_progress', 'on_hold', 'completed', 'cancelled')`
     ),
     check("projects_health_check", sql`${t.health} in ('on_track', 'at_risk', 'off_track')`),
+    check("projects_kind_check", sql`${t.kind} in ('client', 'internal')`),
     index("projects_org_updated_idx").on(t.orgId, t.updatedAt.desc()),
   ]
 );
@@ -208,6 +212,7 @@ export const projectMembers = pgTable(
 
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 export type ProjectRow = typeof projects.$inferSelect;
+export type ProjectKind = (typeof PROJECT_KINDS)[number];
 export type MilestoneRow = typeof milestones.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
 export type AttachmentRow = typeof attachments.$inferSelect;

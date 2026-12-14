@@ -154,7 +154,14 @@ export function createProjectsRepository(db: Db) {
     /** One aggregate query: tasks and milestones are summarised per project, then joined. */
     async list(
       scope: Scope,
-      p: { offset: number; limit: number; search?: string; status?: string; health?: string }
+      p: {
+        offset: number;
+        limit: number;
+        search?: string;
+        status?: string;
+        health?: string;
+        kind?: string;
+      }
     ): Promise<{ rows: ProjectWithCounts[]; total: number }> {
       const where = and(
         eq(projects.orgId, scope.orgId),
@@ -162,6 +169,7 @@ export function createProjectsRepository(db: Db) {
         visibleProjects(scope, projects.id),
         p.status ? sql`${projects.status} = ${p.status}` : undefined,
         p.health ? sql`${projects.health} = ${p.health}` : undefined,
+        p.kind ? sql`${projects.kind} = ${p.kind}` : undefined,
         p.search
           ? or(
               ilike(projects.name, `%${escapeLike(p.search)}%`),

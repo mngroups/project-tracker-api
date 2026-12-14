@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   MILESTONE_STATUSES,
   PROJECT_HEALTHS,
+  PROJECT_KINDS,
   PROJECT_STATUSES,
   TASK_SOURCES,
   TASK_STATUSES,
@@ -91,6 +92,7 @@ export const projectListItemSchema = z.object({
   id: z.string(),
   code: z.string(),
   name: z.string(),
+  kind: z.enum(PROJECT_KINDS),
   status: z.enum(PROJECT_STATUSES),
   health: z.enum(PROJECT_HEALTHS),
   start_date: date.nullable(),
@@ -137,6 +139,7 @@ export const listQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PROJECT_STATUSES).optional(),
   health: z.enum(PROJECT_HEALTHS).optional(),
+  kind: z.enum(PROJECT_KINDS).optional(),
 });
 
 export const idParamsSchema = z.object({ id: z.uuid() });
@@ -150,6 +153,7 @@ export const projectFields = z.object({
     .nullable()
     .transform((v) => v || null),
   name: z.string().trim().min(1).max(150),
+  kind: z.enum(PROJECT_KINDS),
   description: z.string().max(2000),
   status: z.enum(PROJECT_STATUSES),
   health: z.enum(PROJECT_HEALTHS),
