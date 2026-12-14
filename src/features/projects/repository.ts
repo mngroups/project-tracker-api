@@ -1,14 +1,17 @@
 import { and, asc, count, desc, eq, ilike, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  invoices,
   type MilestoneRow,
   milestones,
   type ProjectMemberRow,
   type ProjectRow,
+  paymentTerms,
   projectMembers,
   projects,
   type TaskRow,
   tasks,
+  uatSessions,
 } from "../../db/schema/index.js";
 import { type ScopeCaller, visibleProjects } from "./scope.js";
 import type { TemplateMilestone } from "./templates.js";
@@ -333,6 +336,36 @@ export function createProjectsRepository(db: Db) {
         .where(and(eq(projects.orgId, orgId), eq(projects.id, id), isNull(projects.archivedAt)))
         .returning();
       return row ?? null;
+    },
+
+    /**
+     * True when the project still uses a client feature, so it may not become internal: a client
+     * member, billing (contract, scheme, terms or invoices), a UAT session, an intake, or a
+     * milestone waiting on (or sent back by) the client.
+     */
+    async switchBlockers(orgId: string, projectId: string): Promise<boolean> {
+      const exists = (
+        table: typeof projectMembers | typeof paymentTerms | typeof invoices | typeof uatSessions
+      ) =>
+        sql`exists (select 1 from ${table} where ${table.orgId} = ${orgId} and ${table.projectId} = ${projectId})`;
+      const [row] = await db
+        .select({
+          blocked: sql<boolean>`(
+            ${projects.contractValue} is not null
+            or ${projects.paymentScheme} is not null
+            or ${projects.intakeId} is not null
+            or ${exists(projectMembers)}
+            or ${exists(paymentTerms)}
+            or ${exists(invoices)}
+            or ${exists(uatSessions)}
+            or exists (select 1 from ${milestones} where ${milestones.orgId} = ${orgId}
+              and ${milestones.projectId} = ${projectId}
+              and ${milestones.status} in ('awaiting_approval', 'changes_requested'))
+          )`,
+        })
+        .from(projects)
+        .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId)));
+      return row?.blocked === true;
     },
 
     async archive(orgId: string, id: string): Promise<boolean> {
