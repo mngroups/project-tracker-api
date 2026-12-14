@@ -1,9 +1,10 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
-import type { MilestoneRow, UatSessionRow } from "../../db/schema/index.js";
+import type { MilestoneRow, ProjectRow, UatSessionRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { BillingDecisionHook } from "../billing/triggers.js";
 import type { EmailNotifier } from "../email/notifier.js";
+import { assertClientProject } from "../projects/kind.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import type { MilestoneItem } from "../projects/schema.js";
 import { MESSAGES as PROJECT_MESSAGES, toMilestone } from "../projects/service.js";
@@ -52,10 +53,10 @@ export function createMilestonesService(
   billing?: BillingDecisionHook,
   email?: EmailNotifier
 ) {
-  async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
-    if (!(await projects.findProject(caller, projectId))) {
-      throw new AppError(404, MESSAGES.notFound);
-    }
+  async function mustFindProject(caller: Caller, projectId: string): Promise<ProjectRow> {
+    const project = await projects.findProject(caller, projectId);
+    if (!project) throw new AppError(404, MESSAGES.notFound);
+    return project;
   }
 
   async function mustFind(caller: Caller, projectId: string, id: string): Promise<MilestoneRow> {
@@ -76,6 +77,7 @@ export function createMilestonesService(
     action: ApprovalAction,
     note: string | undefined
   ): Promise<MilestoneItem> {
+    assertClientProject(await mustFindProject(caller, projectId));
     const current = await mustFind(caller, projectId, id);
     const text = note?.trim() || null;
     if (action === "request_changes" && !text) throw new AppError(422, MESSAGES.noteRequired);

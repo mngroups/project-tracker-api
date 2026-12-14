@@ -1,6 +1,7 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { BillingProfileRow, PaymentTermRow, ProjectRow } from "../../db/schema/index.js";
+import { assertClientProject } from "../projects/kind.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import { buildTerms, checkSum, type PresetInput } from "./presets.js";
 import type { BillingRepository, InvoiceWithSettled } from "./repository.js";
@@ -178,7 +179,7 @@ export function createBillingService(repo: BillingRepository, projects: Projects
 
     async putProjectBilling(caller: Caller, projectId: string, body: ProjectBillingBody) {
       requireBilling(caller);
-      await mustFindProject(caller, projectId);
+      assertClientProject(await mustFindProject(caller, projectId));
       await repo.updateProject(caller.orgId, projectId, {
         contractValue: body.contract_value,
         ppnEnabled: body.ppn_enabled,
@@ -194,6 +195,7 @@ export function createBillingService(repo: BillingRepository, projects: Projects
     async applyPreset(caller: Caller, projectId: string, input: PresetInput) {
       requireBilling(caller);
       const project = await mustFindProject(caller, projectId);
+      assertClientProject(project);
       if (input.scheme === "retainer") {
         await repo.replaceScheduledTerms(caller.orgId, projectId, []);
         await repo.updateProject(caller.orgId, projectId, {
@@ -224,6 +226,7 @@ export function createBillingService(repo: BillingRepository, projects: Projects
     async createTerm(caller: Caller, projectId: string, body: CreateTermBody) {
       requireBilling(caller);
       const project = await mustFindProject(caller, projectId);
+      assertClientProject(project);
       await mustOwnMilestone(caller, projectId, body.milestone_id);
       await repo.insertTerms(caller.orgId, projectId, [
         {
@@ -242,6 +245,7 @@ export function createBillingService(repo: BillingRepository, projects: Projects
     async updateTerm(caller: Caller, projectId: string, id: string, body: UpdateTermBody) {
       requireBilling(caller);
       const project = await mustFindProject(caller, projectId);
+      assertClientProject(project);
       await mustFindTerm(caller, projectId, id);
       await mustOwnMilestone(caller, projectId, body.milestone_id);
       await repo.updateTerm(caller.orgId, projectId, id, {
