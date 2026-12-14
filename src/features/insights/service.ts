@@ -14,6 +14,8 @@ const MILESTONE_TYPES = [
   "milestone_submitted",
   "milestone_approved",
   "milestone_changes_requested",
+  "milestone_completed",
+  "milestone_reopened",
 ];
 
 /** Weekday of a `YYYY-MM-DD` (0 = Sunday). */

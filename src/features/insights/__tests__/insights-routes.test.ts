@@ -118,6 +118,16 @@ describe("insights", () => {
     );
     expect(missing.statusCode).toBe(404);
   });
+
+  it("counts internal milestone completions and reopens as milestone moves", async () => {
+    const { p } = await setup();
+    const orgId = (await db.query.projects.findFirst())?.orgId as string;
+    const repo = createActivitiesRepository(db);
+    const base = { orgId, projectId: p, actorId: "x", actorName: "X", actorRole: "Tim" };
+    await repo.insert({ ...base, type: "milestone_completed" });
+    await repo.insert({ ...base, type: "milestone_reopened" });
+    expect((await insights(pm, p)).week.milestones_moved).toBe(2);
+  });
 });
 
 describe("daily snapshots", () => {
