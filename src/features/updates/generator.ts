@@ -1,4 +1,4 @@
-import { and, gte, inArray, isNull, lt, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, notInArray, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   activities,
@@ -51,7 +51,11 @@ export async function generateWeeklyUpdates(db: Db, weekStart: string): Promise<
     .select()
     .from(projects)
     .where(
-      and(isNull(projects.archivedAt), notInArray(projects.status, ["completed", "cancelled"]))
+      and(
+        isNull(projects.archivedAt),
+        eq(projects.kind, "client"),
+        notInArray(projects.status, ["completed", "cancelled"])
+      )
     );
   if (open.length === 0) return 0;
   const ids = open.map((p) => p.id);
