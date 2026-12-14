@@ -3,6 +3,7 @@ import type { Caller } from "../../auth-context.js";
 import type { MilestoneRow, ProjectRow, TaskRow } from "../../db/schema/index.js";
 import { type AuthProvisioner, ProvisioningError } from "../../integrations/auth-provisioning.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
+import { assertClientProject, hasClientFields, KIND_MESSAGES } from "./kind.js";
 import { isOverdue, progressOf } from "./progress.js";
 import {
   isUniqueViolation,
@@ -43,6 +44,7 @@ const toListItem = (row: ProjectRow, c: Counts): ProjectListItem => ({
   id: row.id,
   code: row.code,
   name: row.name,
+  kind: row.kind,
   status: row.status,
   health: row.health,
   start_date: row.startDate,
@@ -137,6 +139,7 @@ export function createProjectsService(
 
   const values = (body: UpdateBody) => ({
     ...(body.name !== undefined && { name: body.name }),
+    ...(body.kind !== undefined && { kind: body.kind }),
     ...(body.description !== undefined && { description: body.description }),
     ...(body.status !== undefined && { status: body.status }),
     ...(body.health !== undefined && { health: body.health }),
@@ -157,6 +160,7 @@ export function createProjectsService(
         search: q.search || undefined,
         status: q.status,
         health: q.health,
+        kind: q.kind,
       });
       return { items: rows.map((r) => toListItem(r, r)), total };
     },
@@ -209,7 +213,7 @@ export function createProjectsService(
      * so nothing may be provisioned or inserted for a project the caller cannot see.
      */
     async addMember(caller: Caller, id: string, body: AddMemberBody): Promise<MemberGrant> {
-      await mustFind(caller, id);
+      assertClientProject(await mustFind(caller, id));
       let user: Awaited<ReturnType<AuthProvisioner["provisionClient"]>>;
       try {
         user = await provisioner.provisionClient({
@@ -243,6 +247,9 @@ export function createProjectsService(
     },
 
     async create(caller: Caller, body: CreateBody): Promise<Project> {
+      if (body.kind === "internal" && hasClientFields(body)) {
+        throw new AppError(422, KIND_MESSAGES.clientOnly);
+      }
       try {
         const template = body.template_id ? findTemplate(body.template_id) : undefined;
         const row = await repo.insert(
@@ -268,13 +275,30 @@ export function createProjectsService(
       const target = body.target_date === undefined ? current.targetDate : body.target_date;
       if (start && target && target < start) throw new AppError(422, MESSAGES.dateOrder);
 
+      // Checked against the kind the project will have after this update.
+      const nextKind = body.kind ?? current.kind;
+      if (nextKind === "internal" && hasClientFields(body)) {
+        throw new AppError(422, KIND_MESSAGES.clientOnly);
+      }
+      const becomesInternal = current.kind === "client" && nextKind === "internal";
+      if (becomesInternal && (await repo.switchBlockers(caller.orgId, id))) {
+        throw new AppError(422, KIND_MESSAGES.switchBlocked);
+      }
+      const clearClientFields = becomesInternal
+        ? { pmEmail: null, pmPhone: null, stagingUrl: null, stagingVersion: null }
+        : {};
+
       const completedAt =
         body.status === undefined
           ? {}
           : {
               completedAt: body.status !== "completed" ? null : (current.completedAt ?? new Date()),
             };
-      const row = await repo.update(caller.orgId, id, { ...values(body), ...completedAt });
+      const row = await repo.update(caller.orgId, id, {
+        ...values(body),
+        ...completedAt,
+        ...clearClientFields,
+      });
       if (!row) throw new AppError(404, MESSAGES.notFound);
       const changes = [
         ["project_status_changed", current.status, row.status],

@@ -1,9 +1,10 @@
 import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
-import type { MilestoneRow, UatSessionRow } from "../../db/schema/index.js";
+import type { MilestoneRow, ProjectRow, UatSessionRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { BillingDecisionHook } from "../billing/triggers.js";
 import type { EmailNotifier } from "../email/notifier.js";
+import { assertClientProject, assertInternalProject } from "../projects/kind.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import type { MilestoneItem } from "../projects/schema.js";
 import { MESSAGES as PROJECT_MESSAGES, toMilestone } from "../projects/service.js";
@@ -52,10 +53,10 @@ export function createMilestonesService(
   billing?: BillingDecisionHook,
   email?: EmailNotifier
 ) {
-  async function mustFindProject(caller: Caller, projectId: string): Promise<void> {
-    if (!(await projects.findProject(caller, projectId))) {
-      throw new AppError(404, MESSAGES.notFound);
-    }
+  async function mustFindProject(caller: Caller, projectId: string): Promise<ProjectRow> {
+    const project = await projects.findProject(caller, projectId);
+    if (!project) throw new AppError(404, MESSAGES.notFound);
+    return project;
   }
 
   async function mustFind(caller: Caller, projectId: string, id: string): Promise<MilestoneRow> {
@@ -76,6 +77,7 @@ export function createMilestonesService(
     action: ApprovalAction,
     note: string | undefined
   ): Promise<MilestoneItem> {
+    assertClientProject(await mustFindProject(caller, projectId));
     const current = await mustFind(caller, projectId, id);
     const text = note?.trim() || null;
     if (action === "request_changes" && !text) throw new AppError(422, MESSAGES.noteRequired);
@@ -112,8 +114,47 @@ export function createMilestonesService(
     return present(caller, row);
   }
 
+  /**
+   * Internal projects only: a milestone finishes (stored as `approved`, so progress counts it)
+   * or is reopened by the team, with no client, billing, email or UAT side effects.
+   */
+  async function setInternalStatus(
+    caller: Caller,
+    projectId: string,
+    id: string,
+    action: "complete" | "reopen"
+  ): Promise<MilestoneItem> {
+    assertInternalProject(await mustFindProject(caller, projectId));
+    const current = await mustFind(caller, projectId, id);
+    const complete = action === "complete";
+    const allowed = complete
+      ? current.status === "pending" || current.status === "in_progress"
+      : current.status === "approved";
+    if (!allowed) throw new AppError(422, MESSAGES.badStatus);
+    const row = await repo.setStatus(caller.orgId, projectId, id, current.status, {
+      status: complete ? "approved" : "in_progress",
+      decidedBy: complete ? caller.userId : null,
+      decidedByName: complete ? caller.userName : null,
+      decidedAt: complete ? new Date() : null,
+      decisionNote: null,
+    });
+    if (!row) throw new AppError(422, MESSAGES.badStatus);
+    await projects.touch(caller.orgId, projectId);
+    await activity.record(caller, {
+      projectId,
+      milestoneId: id,
+      type: complete ? "milestone_completed" : "milestone_reopened",
+      payload: { title: row.title },
+    });
+    return present(caller, row);
+  }
+
   return {
     mustFind,
+    complete: (caller: Caller, projectId: string, id: string) =>
+      setInternalStatus(caller, projectId, id, "complete"),
+    reopen: (caller: Caller, projectId: string, id: string) =>
+      setInternalStatus(caller, projectId, id, "reopen"),
     present,
 
     submit: (caller: Caller, projectId: string, id: string, body: DecisionBody) =>

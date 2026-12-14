@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { invoicePayments, invoices, milestones } from "../../db/schema/index.js";
+import { invoicePayments, invoices, milestones, projects } from "../../db/schema/index.js";
 import type { Relevance } from "./dispatcher.js";
 import type { OutboxData } from "./repository.js";
 
@@ -10,6 +10,13 @@ const OPEN_INVOICE = new Set(["issued", "partially_paid"]);
 export function createRelevance(db: Db): Relevance {
   return async (row) => {
     const data = row.data as OutboxData;
+    // Internal projects never email anyone, also for rows queued before a switch to internal.
+    const [project] = await db
+      .select({ kind: projects.kind })
+      .from(projects)
+      .where(and(eq(projects.orgId, row.orgId), eq(projects.id, row.projectId)))
+      .limit(1);
+    if (project?.kind === "internal") return { send: false };
     if (row.kind === "weekly_summary") return { send: true };
     if (row.kind === "approval_request" || row.kind === "approval_reminder") {
       if (!data.milestoneId) return { send: false };

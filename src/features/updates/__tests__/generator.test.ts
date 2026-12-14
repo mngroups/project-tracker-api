@@ -41,6 +41,16 @@ const act = (
 const rows = () => db.select().from(weeklyUpdates);
 
 describe("generateWeeklyUpdates", () => {
+  it("generator skips internal projects", async () => {
+    const client = await project("P-1");
+    const internal = await project("P-2");
+    await db.update(projects).set({ kind: "internal" }).where(eq(projects.id, internal));
+    await act(client, "file_uploaded");
+    await act(internal, "file_uploaded");
+    expect(await generateWeeklyUpdates(db, WEEK)).toBe(1);
+    expect((await rows()).map((r) => r.projectId)).toEqual([client]);
+  });
+
   it("marks a week without activity as empty and skips finished projects", async () => {
     await project("P-1");
     await project("P-2", "completed");

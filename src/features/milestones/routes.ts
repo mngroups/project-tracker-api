@@ -87,6 +87,23 @@ export const milestoneRoutes: FastifyPluginAsyncZod<{ service: MilestonesService
     ["approve", "approve", PERMISSIONS.milestoneApprove],
     ["request-changes", "requestChanges", PERMISSIONS.milestoneApprove],
   ] as const;
+  for (const method of ["complete", "reopen"] as const) {
+    app.post(
+      `/v1/projects/:id/milestones/:mid/${method}`,
+      {
+        preHandler: manage,
+        schema: {
+          params: milestoneParamsSchema,
+          response: { 200: envelopeSchema(milestoneSchema) },
+        },
+      },
+      async (request, reply) => {
+        const { id, mid } = request.params;
+        reply.ok(await service[method](callerOf(request.user), id, mid));
+      }
+    );
+  }
+
   for (const [path, method, permission] of decisions) {
     app.post(
       `/v1/projects/:id/milestones/:mid/${path}`,

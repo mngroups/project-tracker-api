@@ -4,6 +4,7 @@ import type { UatScenarioRow, UatSessionRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { MilestonesRepository } from "../milestones/repository.js";
 import type { MilestonesService } from "../milestones/service.js";
+import { assertClientProject } from "../projects/kind.js";
 import type { ProjectsRepository } from "../projects/repository.js";
 import { isUniqueViolation } from "../projects/repository.js";
 import { MESSAGES as PROJECT_MESSAGES } from "../projects/service.js";
@@ -114,6 +115,7 @@ export function createUatService(
       milestoneId: string,
       body: CreateUatBody
     ): Promise<UatSession> {
+      assertClientProject(await mustFindProject(caller, projectId));
       const milestone = await milestones.mustFind(caller, projectId, milestoneId);
       if (await repo.openOf(caller.orgId, milestoneId)) {
         throw new AppError(409, MESSAGES.openExists);

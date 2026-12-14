@@ -22,6 +22,8 @@ export const ACTIVITY_TYPES = [
   "milestone_started",
   "milestone_submitted",
   "milestone_approved",
+  "milestone_completed",
+  "milestone_reopened",
   "milestone_changes_requested",
   "file_uploaded",
   "note_posted",
