@@ -557,7 +557,19 @@ describe("hardening", () => {
     };
     for (const r of seen) {
       expect(r.config.public, r.url).toBe(true);
-      expect(r.config.rateLimit, r.url).toEqual({ max: expected[r.url], timeWindow: "1 minute" });
+      const rl = r.config.rateLimit as {
+        max: number | ((req: object) => number);
+        timeWindow: string;
+      };
+      expect(rl.timeWindow, r.url).toBe("1 minute");
+      if (typeof rl.max === "function") {
+        // The submit route picks its budget from the body's form_version.
+        expect(rl.max({ body: {} }), r.url).toBe(expected[r.url]);
+        expect(rl.max({}), r.url).toBe(expected[r.url]);
+        expect(rl.max({ body: { form_version: "website-lead-v1" } }), r.url).toBe(60);
+      } else {
+        expect(rl.max, r.url).toBe(expected[r.url]);
+      }
       expect(r.hide, r.url).toBe(true);
     }
     await app.ready();
@@ -653,5 +665,107 @@ describe("redactIntakeUrl", () => {
       "/v1/intake/:token/files/presign?x=1"
     );
     expect(redactIntakeUrl("/v1/intakes/abc")).toBe("/v1/intakes/abc");
+  });
+});
+
+describe("website-lead-v1 submit", () => {
+  const LEAD = {
+    contact_name: "Ana",
+    whatsapp: "6281234567890",
+    business_name: "Kopi Ana",
+    services: ["website"],
+    product_type: "fnb",
+    source: "ecommerce",
+    locale: "id",
+    environment: "production",
+  };
+  const lead = (extra: object = {}) => ({
+    form_version: "website-lead-v1",
+    answers: LEAD,
+    ...extra,
+  });
+
+  it("stores a lead from a public link under its own form version", async () => {
+    const { token } = await publicLink();
+    const res = await anon("POST", `/v1/intake/${token}/submit`, lead());
+    expect(res.statusCode).toBe(200);
+    const row = (await db.select().from(intakes))[0];
+    expect(row).toMatchObject({
+      status: "submitted",
+      formVersion: "website-lead-v1",
+      companyName: "Kopi Ana",
+      contactPhone: "6281234567890",
+      projectTitle: "Website – Kopi Ana",
+    });
+    expect(row?.answers).toEqual(LEAD);
+  });
+
+  it("refuses an invite link and stores nothing new", async () => {
+    const { token } = await invite();
+    const res = await anon("POST", `/v1/intake/${token}/submit`, lead());
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toBe("Formulir ini hanya bisa dikirim lewat tautan umum");
+    expect(await db.select().from(intakes)).toMatchObject([{ status: "draft", answers: {} }]);
+  });
+
+  it("validates against discovery-v1 when no form_version is sent", async () => {
+    const { token } = await publicLink();
+    expect((await anon("POST", `/v1/intake/${token}/submit`, { answers: LEAD })).statusCode).toBe(
+      422
+    );
+    expect((await anon("POST", `/v1/intake/${token}/submit`, FULL)).statusCode).toBe(200);
+    expect((await db.select().from(intakes))[0]?.formVersion).toBe("discovery-v1");
+  });
+
+  it("rejects an unknown form_version and an invalid lead", async () => {
+    const { token } = await publicLink();
+    expect(
+      (await anon("POST", `/v1/intake/${token}/submit`, lead({ form_version: "nope" }))).statusCode
+    ).toBe(422);
+    expect(
+      (
+        await anon(
+          "POST",
+          `/v1/intake/${token}/submit`,
+          lead({ answers: { ...LEAD, product_type: "weapons" } })
+        )
+      ).statusCode
+    ).toBe(422);
+    expect(await db.select().from(intakes)).toHaveLength(0);
+  });
+
+  it("drops a honeypot lead silently", async () => {
+    const { token } = await publicLink();
+    const res = await anon("POST", `/v1/intake/${token}/submit`, lead({ website: "x" }));
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.status).toBe("submitted");
+    expect(await db.select().from(intakes)).toHaveLength(0);
+  });
+
+  it("allows 60 lead submits per minute per IP, but only 10 for discovery", async () => {
+    const test = await createTestDb();
+    const proxied = await buildApp({
+      env: testEnv(issuer.issuer(), { TRUST_PROXY: "true" }),
+      db: test.db,
+      closeDb: test.close,
+      provisioner: fakeProvisioner(),
+    });
+    try {
+      const post = (ip: string, payload: object) =>
+        proxied.inject({
+          method: "POST",
+          url: "/v1/intake/unknown/submit",
+          headers: { "x-forwarded-for": ip },
+          payload,
+        });
+      for (let i = 0; i < 10; i++) expect((await post("198.51.100.1", FULL)).statusCode).toBe(404);
+      expect((await post("198.51.100.1", FULL)).statusCode).toBe(429);
+      for (let i = 0; i < 60; i++) {
+        expect((await post("198.51.100.2", lead())).statusCode).toBe(404);
+      }
+      expect((await post("198.51.100.2", lead())).statusCode).toBe(429);
+    } finally {
+      await proxied.close();
+    }
   });
 });

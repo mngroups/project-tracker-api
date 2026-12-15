@@ -2,9 +2,15 @@ import type { Answers } from "./answers.js";
 import { DISCOVERY_V1 } from "./discovery-v1.js";
 import type { FormSpec } from "./spec.js";
 import { OTHER_VALUE, otherKey } from "./spec.js";
+import { WEBSITE_LEAD_V1 } from "./website-lead-v1.js";
 
 export const CURRENT_FORM_VERSION = "discovery-v1";
-const FORMS: Record<string, FormSpec> = { "discovery-v1": DISCOVERY_V1 };
+export const FORM_VERSIONS = ["discovery-v1", "website-lead-v1"] as const;
+export type FormVersion = (typeof FORM_VERSIONS)[number];
+const FORMS: Record<string, FormSpec> = {
+  "discovery-v1": DISCOVERY_V1,
+  "website-lead-v1": WEBSITE_LEAD_V1,
+};
 
 /** An unknown (retired) version falls back to the current spec. */
 export const formFor = (version: string): FormSpec =>
@@ -38,7 +44,7 @@ export function promote(answers: Answers) {
     first === OTHER_VALUE
       ? text(answers[otherKey("services")]) || "Lainnya"
       : first && (SHORT[first] ?? first);
-  const title = [firstLabel, company].filter(Boolean).join(" – ");
+  const title = [firstLabel, company || text(answers.contact_name)].filter(Boolean).join(" – ");
   return {
     companyName: company.slice(0, 150),
     contactName: text(answers.contact_name).slice(0, 100),
