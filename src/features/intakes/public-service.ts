@@ -5,7 +5,13 @@ import type { IntakeAttachmentRow, IntakeLinkRow, IntakeRow } from "../../db/sch
 import { isUniqueViolation } from "../projects/repository.js";
 import type { Answers } from "./forms/answers.js";
 import { sanitizeAnswers } from "./forms/answers.js";
-import { CURRENT_FORM_VERSION, formFor, promote, serializeForm } from "./forms/index.js";
+import {
+  CURRENT_FORM_VERSION,
+  FORM_VERSIONS,
+  formFor,
+  promote,
+  serializeForm,
+} from "./forms/index.js";
 import type { FormSpec } from "./forms/spec.js";
 import { hashToken, type IntakesRepository } from "./repository.js";
 import {
@@ -27,8 +33,19 @@ export const MESSAGES_INTAKE = {
   invalidFile: "File tidak valid",
   duplicateFile: "File sudah tersimpan",
   notFound: "Data tidak ditemukan",
-  formNotAllowed: "Formulir ini hanya bisa dikirim lewat tautan umum",
+  formNotAllowed: "Formulir ini tidak bisa dikirim lewat tautan ini",
+  websiteOnly: "Tautan ini hanya untuk formulir di website",
 } as const;
+
+/**
+ * Which forms each link accepts. Invites carry a Discovery draft. The public link still takes the
+ * website form, for sites set up before the website link existed.
+ */
+const FORMS_OF: Record<IntakeLinkRow["kind"], readonly SubmitBody["form_version"][]> = {
+  public: FORM_VERSIONS,
+  invite: [CURRENT_FORM_VERSION],
+  website: ["website-lead-v1"],
+};
 
 type FilePresigner = Pick<Presigner, "presign" | "stat">;
 
@@ -62,6 +79,7 @@ export function createPublicIntakeService(
   /** The single intake of an invite link, while it is still a draft. */
   async function draftOf(token: string, publicMessage: string): Promise<IntakeRow> {
     const l = await link(token);
+    if (l.kind === "website") throw new AppError(409, MESSAGES_INTAKE.websiteOnly);
     if (l.kind === "public") throw new AppError(409, publicMessage);
     const intake = await repo.findIntakeOfLink(l.orgId, l.id);
     /* v8 ignore next -- @preserve every invite is created together with its intake */
@@ -73,6 +91,7 @@ export function createPublicIntakeService(
   return {
     async get(token: string): Promise<PublicIntake> {
       const l = await link(token);
+      if (l.kind === "website") throw new AppError(409, MESSAGES_INTAKE.websiteOnly);
       const base = (spec: FormSpec, version: string) => ({
         kind: l.kind,
         label: l.label,
@@ -113,8 +132,7 @@ export function createPublicIntakeService(
       body: SubmitBody
     ): Promise<{ id: string; status: IntakeRow["status"] }> {
       const l = await link(token);
-      // Invites carry a Discovery draft; the short website form only goes to the public link.
-      if (l.kind !== "public" && body.form_version !== CURRENT_FORM_VERSION) {
+      if (!FORMS_OF[l.kind].includes(body.form_version)) {
         throw new AppError(409, MESSAGES_INTAKE.formNotAllowed);
       }
       // A filled honeypot is a bot: answer as if it worked and keep nothing.
@@ -122,7 +140,7 @@ export function createPublicIntakeService(
       // Only visible questions are kept: a ticked-then-unticked service leaves nothing behind.
       const answers = sanitizeAnswers(formFor(body.form_version), body.answers);
       const values = { answers, formVersion: body.form_version, ...promote(answers) };
-      if (l.kind === "public") {
+      if (l.kind !== "invite") {
         const row = await repo.insertSubmitted(l.orgId, l.id, values);
         return { id: row.id, status: row.status };
       }

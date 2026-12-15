@@ -71,6 +71,7 @@ export const listQuerySchema = z.object({ status: z.enum(INTAKE_STATUSES).option
 
 export const createLinkBodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("public") }),
+  z.object({ kind: z.literal("website") }),
   z.object({
     kind: z.literal("invite"),
     label: required(150),
@@ -197,12 +198,15 @@ export const intakeDetailSchema = intakeSummarySchema.extend({
 
 export const downloadSchema = z.object({ url: z.string(), expires_in: z.number() });
 
+const linkStatusSchema = z.object({
+  id: z.string().nullable(),
+  active: z.boolean(),
+  created_at: timestamp.nullable(),
+});
+
 export const linkListSchema = z.object({
-  public: z.object({
-    id: z.string().nullable(),
-    active: z.boolean(),
-    created_at: timestamp.nullable(),
-  }),
+  public: linkStatusSchema,
+  website: linkStatusSchema,
   invites: z.array(
     z.object({
       id: z.string(),

@@ -30,9 +30,16 @@ export const MESSAGES_MANAGE = {
   notSubmitted: "Hanya calon project yang sudah dikirim yang bisa diproses",
   codeConflict: "Gagal membuat kode project karena bentrok dengan project lain. Coba lagi.",
   publicLinkConflict: "Link umum sedang diperbarui, coba lagi",
+  websiteLinkConflict: "Link website sedang diperbarui, coba lagi",
 } as const;
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
+
+const linkStatus = (link: { id: string; createdAt: Date } | null) => ({
+  id: link?.id ?? null,
+  active: Boolean(link),
+  created_at: iso(link?.createdAt ?? null),
+});
 
 const summary = (r: IntakeListRow): IntakeSummary => ({
   id: r.id,
@@ -165,16 +172,14 @@ export function createIntakesService(
     },
 
     async links(caller: Caller): Promise<LinkList> {
-      const [pub, invites] = await Promise.all([
-        repo.activePublicLink(caller.orgId),
+      const [pub, site, invites] = await Promise.all([
+        repo.activeLink(caller.orgId, "public"),
+        repo.activeLink(caller.orgId, "website"),
         repo.listLinks(caller.orgId),
       ]);
       return {
-        public: {
-          id: pub?.id ?? null,
-          active: Boolean(pub),
-          created_at: iso(pub?.createdAt ?? null),
-        },
+        public: linkStatus(pub),
+        website: linkStatus(site),
         invites: invites.map(({ link, intake }) => ({
           id: link.id,
           label: link.label,
@@ -191,12 +196,19 @@ export function createIntakesService(
 
     /** The raw token leaves the server here, once; only its hash is stored. */
     async createLink(caller: Caller, body: CreateLinkBody): Promise<CreatedLink> {
-      if (body.kind === "public") {
+      if (body.kind !== "invite") {
         try {
-          const { link, token } = await repo.rotatePublic(caller.orgId, caller.userId);
-          return { id: link.id, kind: "public", token, intake_id: null };
+          const { link, token } = await repo.rotateLink(caller.orgId, body.kind, caller.userId);
+          return { id: link.id, kind: body.kind, token, intake_id: null };
         } catch (err) {
-          if (isUniqueViolation(err)) throw new AppError(409, MESSAGES_MANAGE.publicLinkConflict);
+          if (isUniqueViolation(err)) {
+            throw new AppError(
+              409,
+              body.kind === "public"
+                ? MESSAGES_MANAGE.publicLinkConflict
+                : MESSAGES_MANAGE.websiteLinkConflict
+            );
+          }
           throw err;
         }
       }
