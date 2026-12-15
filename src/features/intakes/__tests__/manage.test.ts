@@ -164,6 +164,18 @@ describe("links", () => {
     expect(JSON.stringify(list)).not.toContain(t2);
   });
 
+  it("reports the website link apart from the public one, without the token", async () => {
+    const before = (await call(pm, "GET", "/v1/intake-links")).json().data;
+    expect(before.website).toEqual({ id: null, active: false, created_at: null });
+    const res = await call(pm, "POST", "/v1/intake-links", { kind: "website" });
+    expect(res.json().data).toMatchObject({ kind: "website", intake_id: null });
+    const list = (await call(pm, "GET", "/v1/intake-links")).json().data;
+    expect(list.website).toMatchObject({ id: res.json().data.id, active: true });
+    expect(list.public.active).toBe(false);
+    expect(list.invites).toEqual([]);
+    expect(JSON.stringify(list)).not.toContain(res.json().data.token);
+  });
+
   it("revokes (idempotently), answers 404 for another org's link", async () => {
     const link = (await call(pm, "POST", "/v1/intake-links", { kind: "invite", label: "X" })).json()
       .data;

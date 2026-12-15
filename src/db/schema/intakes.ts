@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { projects } from "./projects.js";
 
-export const INTAKE_KINDS = ["public", "invite"] as const;
+export const INTAKE_KINDS = ["public", "invite", "website"] as const;
 export const INTAKE_STATUSES = ["draft", "submitted", "approved", "rejected"] as const;
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -41,6 +41,10 @@ export const intakeLinks = pgTable(
     uniqueIndex("intake_links_one_public_idx")
       .on(t.orgId)
       .where(sql`${t.kind} = 'public' and ${t.revokedAt} is null`),
+    // Likewise one live website link; it is separate so replacing one never breaks the other.
+    uniqueIndex("intake_links_one_website_idx")
+      .on(t.orgId)
+      .where(sql`${t.kind} = 'website' and ${t.revokedAt} is null`),
     index("intake_links_org_created_idx").on(t.orgId, t.createdAt.desc()),
   ]
 );

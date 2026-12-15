@@ -429,6 +429,77 @@ describe("public link", () => {
   });
 });
 
+describe("website link", () => {
+  const websiteLink = async (token = pm) =>
+    (await manage(token, "POST", "/v1/intake-links", { kind: "website" })).json().data as {
+      id: string;
+      token: string;
+    };
+  const LEAD = {
+    form_version: "website-lead-v1",
+    answers: {
+      business_name: "Kopi Senja",
+      contact_name: "Budi",
+      email: "budi@kopi.id",
+      whatsapp: "081234567890",
+      services: ["website"],
+      message: "Butuh website katalog",
+    },
+  };
+  const send = (token: string, body: object = LEAD) =>
+    anon("POST", `/v1/intake/${token}/submit`, body);
+
+  it("stores website leads and labels them as coming from the website", async () => {
+    const { token } = await websiteLink();
+    expect((await send(token)).statusCode).toBe(200);
+    expect((await send(token)).statusCode).toBe(200);
+    const list = (await manage(pm, "GET", "/v1/intakes")).json().data;
+    expect(list.items).toHaveLength(2);
+    expect(list.items[0]).toMatchObject({ company_name: "Kopi Senja", link_kind: "website" });
+  });
+
+  it("keeps working when the public link is replaced, and the reverse", async () => {
+    const site = await websiteLink();
+    await publicLink();
+    const shared = await publicLink();
+    expect((await send(site.token)).statusCode).toBe(200);
+    const replaced = await websiteLink();
+    expect((await send(site.token)).statusCode).toBe(410);
+    expect((await send(replaced.token)).statusCode).toBe(200);
+    expect((await anon("GET", `/v1/intake/${shared.token}`)).statusCode).toBe(200);
+  });
+
+  it("accepts only the website form, and no page, draft or files", async () => {
+    const { token } = await websiteLink();
+    expect((await send(token, FULL)).statusCode).toBe(409);
+    expect((await anon("GET", `/v1/intake/${token}`)).statusCode).toBe(409);
+    expect((await anon("PUT", `/v1/intake/${token}`, { answers: {} })).statusCode).toBe(409);
+    const pre = await anon("POST", `/v1/intake/${token}/files/presign`, {
+      filename: "a.pdf",
+      content_type: "application/pdf",
+      size: 10,
+    });
+    expect(pre.statusCode).toBe(409);
+    expect(await db.select().from(intakes)).toHaveLength(0);
+  });
+
+  it("honeypot stores nothing", async () => {
+    const { token } = await websiteLink();
+    expect((await send(token, { ...LEAD, website: "x" })).statusCode).toBe(200);
+    expect(await db.select().from(intakes)).toHaveLength(0);
+  });
+
+  it("allows one live website link per org, enforced by the database", async () => {
+    await websiteLink();
+    await expect(
+      db
+        .insert(intakeLinks)
+        .values({ orgId: ORG_A, kind: "website", tokenHash: "h3", createdBy: "x" })
+    ).rejects.toThrow();
+    expect((await websiteLink(pmB)).token).toBeTruthy();
+  });
+});
+
 describe("files on an invite", () => {
   const body = { filename: "brief.pdf", content_type: "application/pdf", size: 100 };
 
@@ -704,7 +775,7 @@ describe("website-lead-v1 submit", () => {
     const { token } = await invite();
     const res = await anon("POST", `/v1/intake/${token}/submit`, lead());
     expect(res.statusCode).toBe(409);
-    expect(res.json().message).toBe("Formulir ini hanya bisa dikirim lewat tautan umum");
+    expect(res.json().message).toBe("Formulir ini tidak bisa dikirim lewat tautan ini");
     expect(await db.select().from(intakes)).toMatchObject([{ status: "draft", answers: {} }]);
   });
 

@@ -42,6 +42,9 @@ export type ApproveInput = {
   plan: readonly TemplateMilestone[];
 };
 
+/** Kinds an org has at most one live link of. Invites are unlimited. */
+export type OrgLinkKind = Exclude<IntakeLinkRow["kind"], "invite">;
+
 /** Queries only. Every query filters by `org_id` (public lookups start from the token's hash). */
 export function createIntakesRepository(db: Db) {
   const filesCount = sql<number>`(select count(*) from ${intakeAttachments} where ${intakeAttachments.intakeId} = ${intakes.id})`;
@@ -89,9 +92,10 @@ export function createIntakesRepository(db: Db) {
       });
     },
 
-    /** Revokes the live public link (if any) and creates a new one, atomically. */
-    async rotatePublic(
+    /** Revokes the org's live link of this kind (if any) and creates a new one, atomically. */
+    async rotateLink(
       orgId: string,
+      kind: OrgLinkKind,
       createdBy: string
     ): Promise<{ link: IntakeLinkRow; token: string }> {
       const { token, hash } = newToken();
@@ -102,13 +106,13 @@ export function createIntakesRepository(db: Db) {
           .where(
             and(
               eq(intakeLinks.orgId, orgId),
-              eq(intakeLinks.kind, "public"),
+              eq(intakeLinks.kind, kind),
               isNull(intakeLinks.revokedAt)
             )
           );
         const [link] = await tx
           .insert(intakeLinks)
-          .values({ orgId, kind: "public", tokenHash: hash, createdBy })
+          .values({ orgId, kind, tokenHash: hash, createdBy })
           .returning();
         return { link: link as IntakeLinkRow, token };
       });
@@ -141,14 +145,14 @@ export function createIntakesRepository(db: Db) {
       return rows;
     },
 
-    async activePublicLink(orgId: string): Promise<IntakeLinkRow | null> {
+    async activeLink(orgId: string, kind: OrgLinkKind): Promise<IntakeLinkRow | null> {
       const [row] = await db
         .select()
         .from(intakeLinks)
         .where(
           and(
             eq(intakeLinks.orgId, orgId),
-            eq(intakeLinks.kind, "public"),
+            eq(intakeLinks.kind, kind),
             isNull(intakeLinks.revokedAt)
           )
         )
