@@ -27,6 +27,7 @@ export const MESSAGES_INTAKE = {
   invalidFile: "File tidak valid",
   duplicateFile: "File sudah tersimpan",
   notFound: "Data tidak ditemukan",
+  formNotAllowed: "Formulir ini hanya bisa dikirim lewat tautan umum",
 } as const;
 
 type FilePresigner = Pick<Presigner, "presign" | "stat">;
@@ -112,11 +113,15 @@ export function createPublicIntakeService(
       body: SubmitBody
     ): Promise<{ id: string; status: IntakeRow["status"] }> {
       const l = await link(token);
+      // Invites carry a Discovery draft; the short website form only goes to the public link.
+      if (l.kind !== "public" && body.form_version !== CURRENT_FORM_VERSION) {
+        throw new AppError(409, MESSAGES_INTAKE.formNotAllowed);
+      }
       // A filled honeypot is a bot: answer as if it worked and keep nothing.
       if (body.website) return { id: randomUUID(), status: "submitted" };
       // Only visible questions are kept: a ticked-then-unticked service leaves nothing behind.
-      const answers = sanitizeAnswers(formFor(CURRENT_FORM_VERSION), body.answers);
-      const values = { answers, formVersion: CURRENT_FORM_VERSION, ...promote(answers) };
+      const answers = sanitizeAnswers(formFor(body.form_version), body.answers);
+      const values = { answers, formVersion: body.form_version, ...promote(answers) };
       if (l.kind === "public") {
         const row = await repo.insertSubmitted(l.orgId, l.id, values);
         return { id: row.id, status: row.status };

@@ -5,6 +5,7 @@ import { projectFields } from "../projects/schema.js";
 import { PROJECT_TEMPLATE_IDS } from "../projects/templates.js";
 import { buildDraftSchema, buildSubmitSchema } from "./forms/answers.js";
 import { DISCOVERY_V1 } from "./forms/discovery-v1.js";
+import { CURRENT_FORM_VERSION, FORM_VERSIONS, formFor } from "./forms/index.js";
 import { QUESTION_TYPES } from "./forms/spec.js";
 
 export const MAX_INTAKE_FILES = 5;
@@ -29,13 +30,31 @@ export const fileParamsSchema = z.object({ id: z.uuid(), fileId: z.uuid() });
 export const draftBodySchema = z.object({ answers: buildDraftSchema(DISCOVERY_V1) });
 
 /**
- * Submit: the full answer set, checked against the spec (required, `showIf`, option membership).
- * `website` is a honeypot real people leave empty.
+ * Submit: the full answer set, checked against the spec of `form_version` (required, `showIf`,
+ * option membership). No `form_version` means the Discovery form. `website` is a honeypot real
+ * people leave empty. The answers in the parsed body are the validated ones.
  */
-export const submitBodySchema = z.object({
-  answers: buildSubmitSchema(DISCOVERY_V1),
-  website: z.string().max(500).optional(),
-});
+export const submitBodySchema = z
+  .object({
+    form_version: z.enum(FORM_VERSIONS).default(CURRENT_FORM_VERSION),
+    answers: z.record(z.string(), z.unknown()),
+    website: z.string().max(500).optional(),
+  })
+  .transform((body, ctx) => {
+    const parsed = buildSubmitSchema(formFor(body.form_version)).safeParse(body.answers);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        ctx.issues.push({
+          code: "custom",
+          message: issue.message,
+          path: ["answers", ...issue.path],
+          input: body.answers,
+        });
+      }
+      return z.NEVER;
+    }
+    return { ...body, answers: parsed.data as Record<string, unknown> };
+  });
 
 export const presignBodySchema = z.object({
   filename: z.string().min(1).max(255),

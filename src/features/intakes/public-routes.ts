@@ -1,4 +1,5 @@
 import { envelopeSchema } from "@mono/server-kit";
+import type { FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { PublicIntakeService } from "./public-service.js";
 import {
@@ -21,6 +22,11 @@ export const PUBLIC_RATE_LIMITS = {
   read: { max: 60, timeWindow: "1 minute" },
   upload: { max: 30, timeWindow: "1 minute" },
   submit: { max: 10, timeWindow: "1 minute" },
+  /**
+   * The marketing site posts from its server, so many visitors can share one egress IP: its
+   * website-lead-v1 submits get a wider per-IP budget.
+   */
+  submitWebsite: { max: 60, timeWindow: "1 minute" },
 } as const;
 const limit = (rateLimit: (typeof PUBLIC_RATE_LIMITS)[keyof typeof PUBLIC_RATE_LIMITS]) => ({
   config: { public: true, rateLimit },
@@ -67,7 +73,18 @@ export const publicIntakeRoutes: FastifyPluginAsyncZod<{ service: PublicIntakeSe
   app.post(
     "/v1/intake/:token/submit",
     {
-      ...limit(PUBLIC_RATE_LIMITS.submit),
+      config: {
+        public: true,
+        rateLimit: {
+          ...PUBLIC_RATE_LIMITS.submit,
+          // Runs in preHandler, so the body is parsed (and its form_version defaulted).
+          max: (request: FastifyRequest) =>
+            (request.body as { form_version?: string } | undefined)?.form_version ===
+            "website-lead-v1"
+              ? PUBLIC_RATE_LIMITS.submitWebsite.max
+              : PUBLIC_RATE_LIMITS.submit.max,
+        },
+      },
       schema: {
         ...hidden,
         body: submitBodySchema,
