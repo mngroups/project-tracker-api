@@ -57,6 +57,8 @@ export const envSchema = z
 
     // Bearer secret Vercel Cron sends to /internal/cron/*.
     CRON_SECRET: z.string().min(16),
+    // Bearer secret Monexa Insight sends to /internal/reports/*. Unset → no report routes.
+    REPORTS_SECRET: z.string().min(32).optional(),
 
     S3_BUCKET: z.string().min(1),
     S3_REGION: z.string().min(1),

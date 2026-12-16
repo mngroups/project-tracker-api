@@ -80,6 +80,9 @@ import { createNotificationsService } from "./features/notifications/service.js"
 import { createProjectsRepository } from "./features/projects/repository.js";
 import { projectRoutes } from "./features/projects/routes.js";
 import { createProjectsService } from "./features/projects/service.js";
+import { createReportsRepository } from "./features/reports/repository.js";
+import { reportRoutes } from "./features/reports/routes.js";
+import { createReportsService } from "./features/reports/service.js";
 import { createTasksRepository } from "./features/tasks/repository.js";
 import { taskRoutes } from "./features/tasks/routes.js";
 import { createTasksService } from "./features/tasks/service.js";
@@ -470,6 +473,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       },
     },
   });
+
+  if (env.REPORTS_SECRET) {
+    await app.register(reportRoutes, {
+      secret: env.REPORTS_SECRET,
+      service: createReportsService(
+        createReportsRepository(opts.db),
+        createHomeRepository(opts.db)
+      ),
+    });
+  }
 
   const { closeDb } = opts;
   if (closeDb) app.addHook("onClose", async () => closeDb());
