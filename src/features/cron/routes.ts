@@ -1,6 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
 import { AppError, envelopeSchema } from "@mono/server-kit";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { secretMatches } from "../../lib/bearer-secret.js";
 import { cronResultSchema } from "../insights/schema.js";
 
 export type CronJobs = {
@@ -9,12 +9,6 @@ export type CronJobs = {
   /** Weekly update generator; returns the number of projects processed. */
   weekly: () => Promise<number>;
 };
-
-function secretMatches(header: string | undefined, secret: string): boolean {
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const given = Buffer.from(header ?? "");
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
 
 /** Vercel Cron endpoints: bearer `CRON_SECRET`, hidden from the spec and rate limits. */
 export const cronRoutes: FastifyPluginAsyncZod<{ secret: string; jobs: CronJobs }> = async (
