@@ -482,8 +482,11 @@ export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
     }
     case "intake_submitted": {
       const who = (data.companyName || data.contactName).trim();
+      const title = data.projectTitle || data.companyName || "Tanpa judul";
+      // A website lead's title already names the company ("Website – Kopi Ana").
+      const suffix = who && !title.toLowerCase().includes(who.toLowerCase()) ? ` — ${who}` : "";
       return {
-        subject: `Calon project baru: ${data.projectTitle || data.companyName || "Tanpa judul"}${who ? ` — ${who}` : ""}`,
+        subject: `Calon project baru: ${title}${suffix}`,
         ...layout(
           brand,
           `${who || "Calon klien"} mengirim kebutuhan project lewat ${SOURCE_LABEL[data.source].toLowerCase()}`,

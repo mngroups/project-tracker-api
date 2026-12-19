@@ -207,6 +207,9 @@ describe("staff emails", () => {
       brand
     );
     expect(out.subject).toBe("Calon project baru: Tanpa judul");
+    expect(renderEmail({ ...intake, projectTitle: "Website – PT Maju" }, brand).subject).toBe(
+      "Calon project baru: Website – PT Maju"
+    );
     expect(out.text).toContain("Ada calon project baru yang menunggu ditinjau.");
     expect(out.text).toContain("Kontak: -");
     expect(out.text).not.toContain("Telepon:");

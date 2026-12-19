@@ -33,19 +33,30 @@ const transport: EmailTransport = {
 
 beforeAll(async () => {
   issuer = await startTestIssuer();
-  pm = await tokenFor(issuer, ["project:all"], {
-    sub: "pm-1",
-    name: "Rina",
-    email: "rina@org.id",
-  });
+  pm = await tokenFor(issuer, ["project:all"], { sub: "pm-1", name: "Rina" });
 });
 beforeEach(async () => {
   sent = [];
   directory = fakeDirectory([
-    { email: "rina@org.id", permissions: ["project:all"] },
-    { email: "dodi@org.id", permissions: ["project:manage", "project:view"] },
-    { email: "sari@org.id", permissions: ["project.intake:manage", "project:view"] },
-    { email: "tono@org.id", permissions: ["project.internal:view", "project:view"] },
+    { userId: "pm-1", name: "Rina", email: "rina@org.id", permissions: ["project:all"] },
+    {
+      userId: "pm-2",
+      name: "Dodi",
+      email: "dodi@org.id",
+      permissions: ["project:manage", "project:view"],
+    },
+    {
+      userId: "mkt-1",
+      name: "Sari",
+      email: "sari@org.id",
+      permissions: ["project.intake:manage", "project:view"],
+    },
+    {
+      userId: "team-1",
+      name: "Tono",
+      email: "tono@org.id",
+      permissions: ["project.internal:view", "project:view"],
+    },
   ]);
   const test = await createTestDb();
   db = test.db;
@@ -108,7 +119,7 @@ describe("a calon project comes in", () => {
       { orgId: expect.any(String), permission: "project.intake:manage" },
     ]);
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.subject).toBe("Calon project baru: Website – Kopi Ana — Kopi Ana");
+    expect(sent[0]?.subject).toBe("Calon project baru: Website – Kopi Ana");
     expect(sent[0]?.text).toContain(`https://app.test/calon-project/${id}`);
     expect(sent[0]?.text).toContain("Formulir website");
     expect(sent[0]?.text).not.toContain("Balas email ini");
@@ -188,6 +199,22 @@ describe("a project is created", () => {
     });
     expect(sent.map((m) => m.subject)).toEqual(["Project baru: Portal Kopi"]);
     expect(sent[0]?.text).toContain("Dari calon project");
+  });
+
+  it("catches up a project created while auth was down, still without its creator", async () => {
+    directory.state.down = true;
+    await call("POST", "/v1/projects", { code: "APP", name: "Aplikasi Kopi" });
+    expect(await outbox()).toHaveLength(0);
+    directory.state.down = false;
+    await app.inject({
+      method: "GET",
+      url: "/internal/cron/daily",
+      headers: { authorization: `Bearer ${CRON_TEST_SECRET}` },
+    });
+    expect(await outbox()).toMatchObject([
+      { kind: "project_created", recipients: ["dodi@org.id"] },
+    ]);
+    expect(sent[0]?.text).toContain("Dibuat oleh: Rina");
   });
 
   it("sends nothing for an internal project", async () => {

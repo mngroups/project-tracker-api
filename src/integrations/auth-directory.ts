@@ -11,19 +11,27 @@ import {
  * hold here. Used to email the org's own staff (Marketing, Project Managers) by permission, not by
  * role name, since each org names its roles itself.
  */
+export type StaffMember = { userId: string; name: string; email: string };
+
 export type AuthDirectory = {
-  /** Lower-cased emails of active members granted `permission` (wildcards count), sorted. */
-  emailsWith(orgId: string, permission: string): Promise<string[]>;
+  /** Active members granted `permission` (wildcards count), emails lower-cased, sorted by email. */
+  staffWith(orgId: string, permission: string): Promise<StaffMember[]>;
 };
 
 export const DIRECTORY_SCOPE = "members:manage";
 
-type Listed = { email?: unknown; active?: unknown; permissions?: unknown };
+type Listed = {
+  user_id?: unknown;
+  name?: unknown;
+  email?: unknown;
+  active?: unknown;
+  permissions?: unknown;
+};
 
 export function createAuthDirectory(opts: ProvisioningOptions): AuthDirectory {
   const { base, send, token, readJson } = createServiceClient(opts);
   return {
-    async emailsWith(orgId, permission) {
+    async staffWith(orgId, permission) {
       const accessToken = await token(DIRECTORY_SCOPE);
       const res = await send(`${base}/api/service/orgs/${encodeURIComponent(orgId)}/members`, {
         method: "GET",
@@ -35,17 +43,23 @@ export function createAuthDirectory(opts: ProvisioningOptions): AuthDirectory {
       if (!Array.isArray(items)) {
         throw new ProvisioningError("Respons layanan akun tidak valid", "invalid_response");
       }
-      const emails = (items as Listed[])
+      const seen = new Set<string>();
+      return (items as Listed[])
         .filter(
           (m) =>
             m.active === true &&
+            typeof m.user_id === "string" &&
             typeof m.email === "string" &&
             Array.isArray(m.permissions) &&
             isGranted(new Set(m.permissions.filter((p) => typeof p === "string")), permission)
         )
-        .map((m) => (m.email as string).trim().toLowerCase())
-        .filter(Boolean);
-      return [...new Set(emails)].sort();
+        .map((m) => ({
+          userId: m.user_id as string,
+          name: typeof m.name === "string" ? m.name : "",
+          email: (m.email as string).trim().toLowerCase(),
+        }))
+        .filter((m) => m.email && !seen.has(m.email) && seen.add(m.email))
+        .sort((a, b) => a.email.localeCompare(b.email));
     },
   };
 }

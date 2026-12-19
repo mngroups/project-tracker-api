@@ -65,7 +65,9 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
       intakeId,
       kind: "intake_submitted",
       dedupeKey: intakeKey(intakeId),
-      recipients: await deps.directory.emailsWith(orgId, PERMISSIONS.intakeManage),
+      recipients: (await deps.directory.staffWith(orgId, PERMISSIONS.intakeManage)).map(
+        (m) => m.email
+      ),
       data: {
         kind: "intake_submitted",
         companyName: i.companyName,
@@ -87,7 +89,7 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
   async function projectEmail(
     orgId: string,
     projectId: string,
-    by: { name: string; email?: string; orgName?: string; orgSlug?: string | null }
+    by: { name?: string; orgName?: string; orgSlug?: string | null }
   ): Promise<NewEmail | null> {
     const [p] = await db
       .select()
@@ -95,19 +97,21 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
       .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId)))
       .limit(1);
     if (!p || p.kind === "internal") return null;
-    const pms = await deps.directory.emailsWith(orgId, PERMISSIONS.manage);
+    const pms = await deps.directory.staffWith(orgId, PERMISSIONS.manage);
+    // The creator is known by id (tokens carry no email); their name is the directory's, if any.
+    const creator = pms.find((m) => m.userId === p.createdBy);
     return {
       orgId,
       projectId,
       kind: "project_created",
       dedupeKey: projectKey(projectId),
       // The PM who created it already knows.
-      recipients: pms.filter((e) => e !== by.email),
+      recipients: pms.filter((m) => m.userId !== p.createdBy).map((m) => m.email),
       data: {
         kind: "project_created",
         projectName: p.name,
         code: p.code ?? null,
-        createdByName: by.name,
+        createdByName: by.name ?? (creator?.name || "Tim project"),
         fromIntake: p.intakeId !== null,
         startDate: p.startDate ?? null,
         targetDate: p.targetDate ?? null,
@@ -139,7 +143,6 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
       return run({ projectId }, () =>
         projectEmail(caller.orgId, projectId, {
           name: caller.userName,
-          ...(caller.userEmail && { email: caller.userEmail }),
           orgName: caller.orgName,
           orgSlug: caller.orgSlug,
         })
@@ -157,7 +160,7 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
         .from(intakes)
         .where(and(eq(intakes.status, "submitted"), gte(intakes.submittedAt, since)));
       const created = await db
-        .select({ orgId: projects.orgId, id: projects.id, createdBy: projects.createdBy })
+        .select({ orgId: projects.orgId, id: projects.id })
         .from(projects)
         .where(and(eq(projects.kind, "client"), gte(projects.createdAt, since)));
       const keys = [
@@ -188,7 +191,7 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
       }
       for (const p of created) {
         if (have.has(`${p.orgId}|${projectKey(p.id)}`)) continue;
-        await add({ projectId: p.id }, () => projectEmail(p.orgId, p.id, { name: "Tim project" }));
+        await add({ projectId: p.id }, () => projectEmail(p.orgId, p.id, {}));
       }
       return enqueued;
     },

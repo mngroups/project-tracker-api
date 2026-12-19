@@ -8,8 +8,6 @@ export const MESSAGE_NO_ORG = "Organisasi aktif tidak ditemukan";
 export type Caller = {
   userId: string;
   userName: string;
-  /** The caller's email (`email` claim), lower-cased; empty when the token has none. */
-  userEmail?: string;
   orgId: string;
   canSeeInternal: boolean;
   canManage: boolean;
@@ -40,18 +38,11 @@ export function roleLabelOf(permissions: readonly string[]): string {
 export function callerOf(user: AuthUser | null | undefined): Caller {
   if (!user?.orgId) throw new AppError(403, MESSAGE_NO_ORG);
   const canManage = isGranted(user.permissions, PERMISSIONS.manage);
-  const {
-    name,
-    preferred_username: username,
-    email,
-    org_slug: orgSlug,
-    org_name: orgName,
-  } = user.claims;
+  const { name, preferred_username: username, org_slug: orgSlug, org_name: orgName } = user.claims;
   return {
     userId: user.id,
     userName:
       (typeof name === "string" && name) || (typeof username === "string" && username) || user.id,
-    userEmail: typeof email === "string" ? email.trim().toLowerCase() : "",
     orgId: user.orgId,
     canManage,
     canManageIntakes: isGranted(user.permissions, PERMISSIONS.intakeManage),

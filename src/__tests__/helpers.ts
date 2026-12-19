@@ -52,7 +52,6 @@ export function tokenFor(
     sub?: string;
     name?: string;
     orgSlug?: string;
-    email?: string;
   } = {}
 ): Promise<string> {
   const orgId = opts.orgId === undefined ? ORG_A : opts.orgId;
@@ -63,7 +62,6 @@ export function tokenFor(
     ...(orgId === null ? {} : { org_id: orgId }),
     ...(opts.name ? { name: opts.name } : {}),
     ...(opts.orgSlug ? { org_slug: opts.orgSlug } : {}),
-    ...(opts.email ? { email: opts.email } : {}),
   });
 }
 
@@ -89,17 +87,19 @@ export async function addMember(
 }
 
 /** A directory stand-in: who holds a permission, per org; `down` makes every lookup fail. */
-export function fakeDirectory(people: { email: string; permissions: string[] }[] = []) {
+export function fakeDirectory(
+  people: { userId: string; name: string; email: string; permissions: string[] }[] = []
+) {
   const state = { people, down: false, calls: [] as { orgId: string; permission: string }[] };
   return {
     state,
-    async emailsWith(orgId: string, permission: string): Promise<string[]> {
+    async staffWith(orgId: string, permission: string) {
       state.calls.push({ orgId, permission });
       if (state.down) throw new Error("auth down");
       return state.people
         .filter((p) => isGranted(new Set(p.permissions), permission))
-        .map((p) => p.email)
-        .sort();
+        .map(({ userId, name, email }) => ({ userId, name, email }))
+        .sort((a, b) => a.email.localeCompare(b.email));
     },
   };
 }
