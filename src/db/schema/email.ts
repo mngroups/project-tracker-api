@@ -12,6 +12,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { intakes } from "./intakes.js";
 import { projects } from "./projects.js";
 
 export const EMAIL_KINDS = [
@@ -20,6 +21,8 @@ export const EMAIL_KINDS = [
   "approval_reminder",
   "invoice_reminder",
   "weekly_summary",
+  "intake_submitted",
+  "project_created",
 ] as const;
 export const EMAIL_STATUSES = ["pending", "sent", "failed", "skipped"] as const;
 
@@ -29,7 +32,7 @@ export type EmailStatus = (typeof EMAIL_STATUSES)[number];
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
 /**
- * Client emails waiting to be sent, sent, or given up on. `dedupe_key` makes every enqueue
+ * Emails (to clients, and to the org's own Marketing and Project Managers) waiting to be sent, sent, or given up on. `dedupe_key` makes every enqueue
  * idempotent per org (a retried cron or a double submit never sends twice).
  */
 export const emailOutbox = pgTable(
@@ -37,9 +40,10 @@ export const emailOutbox = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     orgId: uuid("org_id").notNull(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Null only for an email about a calon project, which has no project yet. */
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    /** The calon project an `intake_submitted` email is about. */
+    intakeId: uuid("intake_id").references(() => intakes.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: EMAIL_KINDS }).notNull(),
     dedupeKey: varchar("dedupe_key", { length: 200 }).notNull(),
     recipients: text("recipients").array().notNull(),

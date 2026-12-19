@@ -35,6 +35,31 @@ export type EmailData =
       unsubscribeHref: string;
       /** RFC 8058 one-click target for the List-Unsubscribe header; rows queued before it existed fall back to the page. */
       oneClickHref?: string;
+    }
+  | {
+      /** To the org's Marketing and Project Managers: a calon project came in. */
+      kind: "intake_submitted";
+      companyName: string;
+      contactName: string;
+      contactEmail: string;
+      contactPhone: string;
+      projectTitle: string;
+      /** Which link it came through. */
+      source: "website" | "public" | "invite";
+      /** YYYY-MM-DD (Jakarta). */
+      submittedOn: string;
+      href: string;
+    }
+  | {
+      /** To the org's Project Managers: a project was created, by hand or from a calon project. */
+      kind: "project_created";
+      projectName: string;
+      code: string | null;
+      createdByName: string;
+      fromIntake: boolean;
+      startDate: string | null;
+      targetDate: string | null;
+      href: string;
     };
 
 export type RenderedEmail = { subject: string; html: string; text: string };
@@ -336,7 +361,54 @@ function weeklyPreview(d: Extract<EmailData, { kind: "weekly_summary" }>): strin
   return `Progress ${progressText(d.summary)} · ${d.summary.tasks_done} task selesai minggu ini`;
 }
 
-/** Subject, HTML and plain text for one client email. Copy is Indonesian. */
+const SOURCE_LABEL: Record<"website" | "public" | "invite", string> = {
+  website: "Formulir website",
+  public: "Tautan umum",
+  invite: "Undangan",
+};
+
+function intakeParts(d: Extract<EmailData, { kind: "intake_submitted" }>): Part[] {
+  const details: [string, string][] = [
+    ["Kontak", d.contactName || "-"],
+    ["Email", d.contactEmail || "-"],
+    ...(d.contactPhone ? [["Telepon", d.contactPhone] as [string, string]] : []),
+    ["Sumber", SOURCE_LABEL[d.source]],
+    ["Masuk", formatTanggal(d.submittedOn)],
+  ];
+  return [
+    card({
+      label: "Calon project",
+      value: d.projectTitle || d.companyName || "Tanpa judul",
+      small: true,
+      badge: { text: "Baru masuk", tone: "info" },
+      details: rows(d.companyName ? [["Perusahaan", d.companyName], ...details] : details),
+    }),
+    para("Tinjau kebutuhannya, lalu setujui menjadi project atau tolak."),
+    button("Lihat calon project", d.href),
+  ];
+}
+
+function projectParts(d: Extract<EmailData, { kind: "project_created" }>): Part[] {
+  const details: [string, string][] = [
+    ...(d.code ? [["Kode", d.code] as [string, string]] : []),
+    ["Dibuat oleh", d.createdByName],
+    ...(d.startDate ? [["Mulai", formatTanggal(d.startDate)] as [string, string]] : []),
+    ...(d.targetDate ? [["Target selesai", formatTanggal(d.targetDate)] as [string, string]] : []),
+  ];
+  return [
+    card({
+      label: "Project",
+      value: d.projectName,
+      small: true,
+      badge: { text: d.fromIntake ? "Dari calon project" : "Project baru", tone: "info" },
+      details: rows(details),
+    }),
+    para("Atur milestone, tim dan penagihannya dari halaman project."),
+    button("Buka project", d.href),
+  ];
+}
+
+/** Subject, HTML and plain text for one email. Copy is Indonesian. */
 export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
   switch (data.kind) {
     case "approval_request":
@@ -408,5 +480,29 @@ export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
         ),
       };
     }
+    case "intake_submitted": {
+      const who = (data.companyName || data.contactName).trim();
+      return {
+        subject: `Calon project baru: ${data.projectTitle || data.companyName || "Tanpa judul"}${who ? ` — ${who}` : ""}`,
+        ...layout(
+          brand,
+          `${who || "Calon klien"} mengirim kebutuhan project lewat ${SOURCE_LABEL[data.source].toLowerCase()}`,
+          `Ada calon project baru${who ? ` dari ${who}` : ""} yang menunggu ditinjau.`,
+          intakeParts(data)
+        ),
+      };
+    }
+    case "project_created":
+      return {
+        subject: `Project baru: ${data.projectName}`,
+        ...layout(
+          brand,
+          `${data.projectName} dibuat oleh ${data.createdByName}`,
+          data.fromIntake
+            ? `Calon project disetujui dan kini menjadi project ${data.projectName}.`
+            : `Project ${data.projectName} baru saja dibuat.`,
+          projectParts(data)
+        ),
+      };
   }
 }

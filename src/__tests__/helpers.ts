@@ -1,3 +1,4 @@
+import { isGranted } from "@mono/auth";
 import { createDevIssuer, type DevIssuer } from "@mono/server-kit/dev";
 import { type Env, loadEnv } from "../env.js";
 
@@ -46,7 +47,13 @@ export function testEnv(issuer: string, overrides: Record<string, string> = {}):
 export function tokenFor(
   issuer: DevIssuer,
   permissions: string[],
-  opts: { orgId?: string | null; sub?: string; name?: string; orgSlug?: string } = {}
+  opts: {
+    orgId?: string | null;
+    sub?: string;
+    name?: string;
+    orgSlug?: string;
+    email?: string;
+  } = {}
 ): Promise<string> {
   const orgId = opts.orgId === undefined ? ORG_A : opts.orgId;
   return issuer.signTestToken({
@@ -56,6 +63,7 @@ export function tokenFor(
     ...(orgId === null ? {} : { org_id: orgId }),
     ...(opts.name ? { name: opts.name } : {}),
     ...(opts.orgSlug ? { org_slug: opts.orgSlug } : {}),
+    ...(opts.email ? { email: opts.email } : {}),
   });
 }
 
@@ -78,6 +86,22 @@ export async function addMember(
     email: `${userId}@example.test`,
     addedBy: "test",
   });
+}
+
+/** A directory stand-in: who holds a permission, per org; `down` makes every lookup fail. */
+export function fakeDirectory(people: { email: string; permissions: string[] }[] = []) {
+  const state = { people, down: false, calls: [] as { orgId: string; permission: string }[] };
+  return {
+    state,
+    async emailsWith(orgId: string, permission: string): Promise<string[]> {
+      state.calls.push({ orgId, permission });
+      if (state.down) throw new Error("auth down");
+      return state.people
+        .filter((p) => isGranted(new Set(p.permissions), permission))
+        .map((p) => p.email)
+        .sort();
+    },
+  };
 }
 
 /** A provisioner stand-in: records calls, answers deterministically, can be told to fail. */

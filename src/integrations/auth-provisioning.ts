@@ -70,11 +70,11 @@ function reasonOf(body: Record<string, unknown>): string | undefined {
   return typeof body.error === "string" ? body.error : undefined;
 }
 
-export function createAuthProvisioner(opts: ProvisioningOptions): AuthProvisioner {
+/** Token and fetch for the auth service's `/api/service/*`, shared by its clients here. */
+export function createServiceClient(opts: ProvisioningOptions) {
   const doFetch = opts.fetch ?? fetch;
   const issuer = trimSlash(opts.issuer);
   const base = trimSlash(opts.adminBaseUrl ?? new URL(opts.issuer).origin);
-  const role = opts.roleName ?? DEFAULT_ROLE_NAME;
   const timeout = opts.timeoutMs ?? PROVISION_TIMEOUT_MS;
 
   async function send(url: string, init: RequestInit): Promise<Response> {
@@ -89,7 +89,7 @@ export function createAuthProvisioner(opts: ProvisioningOptions): AuthProvisione
     }
   }
 
-  async function token(): Promise<string> {
+  async function token(scope: string): Promise<string> {
     const basic = Buffer.from(`${opts.clientId}:${opts.clientSecret}`).toString("base64");
     const res = await send(`${issuer}/token`, {
       method: "POST",
@@ -98,7 +98,7 @@ export function createAuthProvisioner(opts: ProvisioningOptions): AuthProvisione
         "content-type": "application/x-www-form-urlencoded",
         accept: "application/json",
       },
-      body: new URLSearchParams({ grant_type: "client_credentials", scope: PROVISION_SCOPE }),
+      body: new URLSearchParams({ grant_type: "client_credentials", scope }),
     });
     const body = await readJson(res);
     if (!res.ok || typeof body.access_token !== "string") {
@@ -107,9 +107,16 @@ export function createAuthProvisioner(opts: ProvisioningOptions): AuthProvisione
     return body.access_token;
   }
 
+  return { base, send, token, readJson };
+}
+
+export function createAuthProvisioner(opts: ProvisioningOptions): AuthProvisioner {
+  const { base, send, token } = createServiceClient(opts);
+  const role = opts.roleName ?? DEFAULT_ROLE_NAME;
+
   return {
     async provisionClient({ orgId, email, name }) {
-      const accessToken = await token();
+      const accessToken = await token(PROVISION_SCOPE);
       const res = await send(
         `${base}/api/service/orgs/${encodeURIComponent(orgId)}/members/provision`,
         {

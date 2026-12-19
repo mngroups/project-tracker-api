@@ -103,7 +103,9 @@ export function createProjectsService(
     projectId: string,
     from: ProjectRow["status"],
     to: ProjectRow["status"]
-  ) => Promise<void>
+  ) => Promise<void>,
+  /** After a project is created and committed: tells the org's Project Managers. Never throws. */
+  onCreated?: (caller: Caller, projectId: string) => Promise<void>
 ) {
   async function detail(caller: Caller, row: ProjectRow): Promise<Project> {
     const [ms, ts] = await Promise.all([
@@ -262,6 +264,7 @@ export function createProjectsService(
           },
           template?.milestones
         );
+        await onCreated?.(caller, row.id);
         return await detail(caller, row);
       } catch (err) {
         if (isUniqueViolation(err)) throw new AppError(409, MESSAGES.codeConflict);
