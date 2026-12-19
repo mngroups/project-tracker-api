@@ -118,7 +118,9 @@ export function createIntakesService(
   repo: IntakesRepository,
   projects: ProjectsRepository,
   provisioner: AuthProvisioner,
-  presigner: Pick<Presigner, "presignDownload">
+  presigner: Pick<Presigner, "presignDownload">,
+  /** After an approved calon project became a project: tells the org's Project Managers. */
+  onProjectCreated?: (caller: Caller, projectId: string) => Promise<void>
 ) {
   const notFound = () => new AppError(404, MESSAGES_MANAGE.notFound);
 
@@ -272,6 +274,7 @@ export function createIntakesService(
       // Lost a race with another decision.
       if (!created) throw new AppError(409, MESSAGES_MANAGE.notSubmitted);
       const projectId = created.project.id;
+      await onProjectCreated?.(caller, projectId);
 
       if (!body.create_client_account) {
         return { project_id: projectId, client: null, client_access: "skipped" };

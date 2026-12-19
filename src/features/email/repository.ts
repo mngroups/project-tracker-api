@@ -16,13 +16,17 @@ export type OutboxData = EmailData & {
   replyTo: string | null;
   invoiceId?: string;
   milestoneId?: string;
+  intakeId?: string;
+  projectId?: string;
   /** The sender's org slug (from the caller's token), so the dispatcher can fetch its logo. */
   orgSlug?: string | null;
 };
 
 export type NewEmail = {
   orgId: string;
-  projectId: string;
+  /** Null for an email about a calon project. */
+  projectId: string | null;
+  intakeId?: string | null;
   kind: EmailKind;
   dedupeKey: string;
   recipients: string[];

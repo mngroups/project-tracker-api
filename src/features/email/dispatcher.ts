@@ -17,12 +17,16 @@ export const MAX_AGE_MS: Record<EmailKind, number> = {
   approval_reminder: DAY_MS,
   invoice_reminder: DAY_MS,
   weekly_summary: 2 * DAY_MS,
+  intake_submitted: 3 * DAY_MS,
+  project_created: 3 * DAY_MS,
 };
 
 /** Send order: money and decisions first, the weekly summary last. */
 export const PRIORITY: EmailKind[] = [
   "invoice_issued",
   "approval_request",
+  "intake_submitted",
+  "project_created",
   "invoice_reminder",
   "approval_reminder",
   "weekly_summary",
@@ -57,6 +61,8 @@ export type EmailDispatcherDeps = {
 };
 
 const INVOICE_KINDS = new Set<EmailKind>(["invoice_issued", "invoice_reminder"]);
+/** Emails to the org's own staff: Reply-To (if any) reaches the client, not "us". */
+const STAFF_KINDS = new Set<EmailKind>(["intake_submitted", "project_created"]);
 
 /** Midnight in Asia/Jakarta (UTC+7, no DST) of the day `now` falls on. */
 export function jakartaDayStart(now: Date): Date {
@@ -98,7 +104,7 @@ export function createEmailDispatcher(d: EmailDispatcherDeps) {
       orgName: data.fromName,
       hasLogo: brand.logo !== null,
       address: brand.address,
-      canReply: Boolean(data.replyTo),
+      canReply: Boolean(data.replyTo) && !STAFF_KINDS.has(row.kind),
     });
     const email: OutgoingEmail = {
       from: `"${data.fromName.replaceAll('"', "")} via Project Tracker" <${d.from}>`,

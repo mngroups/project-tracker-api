@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { invoicePayments, invoices, milestones, projects } from "../../db/schema/index.js";
+import { intakes, invoicePayments, invoices, milestones, projects } from "../../db/schema/index.js";
 import type { Relevance } from "./dispatcher.js";
 import type { OutboxData } from "./repository.js";
 
@@ -10,13 +10,27 @@ const OPEN_INVOICE = new Set(["issued", "partially_paid"]);
 export function createRelevance(db: Db): Relevance {
   return async (row) => {
     const data = row.data as OutboxData;
+    // A calon project is worth announcing while it still waits for a decision.
+    if (row.kind === "intake_submitted") {
+      if (!row.intakeId) return { send: false };
+      const [intake] = await db
+        .select({ status: intakes.status })
+        .from(intakes)
+        .where(and(eq(intakes.orgId, row.orgId), eq(intakes.id, row.intakeId)))
+        .limit(1);
+      return intake?.status === "submitted" ? { send: true } : { send: false };
+    }
+    if (!row.projectId) return { send: false };
     // Internal projects never email anyone, also for rows queued before a switch to internal.
     const [project] = await db
-      .select({ kind: projects.kind })
+      .select({ kind: projects.kind, archivedAt: projects.archivedAt })
       .from(projects)
       .where(and(eq(projects.orgId, row.orgId), eq(projects.id, row.projectId)))
       .limit(1);
     if (project?.kind === "internal") return { send: false };
+    if (row.kind === "project_created") {
+      return project && !project.archivedAt ? { send: true } : { send: false };
+    }
     if (row.kind === "weekly_summary") return { send: true };
     if (row.kind === "approval_request" || row.kind === "approval_reminder") {
       if (!data.milestoneId) return { send: false };

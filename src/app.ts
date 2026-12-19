@@ -57,6 +57,7 @@ import { createEmailPreferencesService } from "./features/email/preferences.js";
 import { createRelevance } from "./features/email/relevance.js";
 import { createEmailRepository } from "./features/email/repository.js";
 import { emailRoutes } from "./features/email/routes.js";
+import { createStaffNotifier } from "./features/email/staff-notifier.js";
 import { createHomeRepository } from "./features/home/repository.js";
 import { homeRoutes } from "./features/home/routes.js";
 import { createHomeService } from "./features/home/service.js";
@@ -94,6 +95,7 @@ import { generateWeeklyUpdates, previousMonday } from "./features/updates/genera
 import { createUpdatesRepository } from "./features/updates/repository.js";
 import { updateRoutes } from "./features/updates/routes.js";
 import { createUpdatesService } from "./features/updates/service.js";
+import { type AuthDirectory, createAuthDirectory } from "./integrations/auth-directory.js";
 import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
 import { createEmailTransport, type EmailTransport } from "./integrations/email/transport.js";
 
@@ -111,6 +113,8 @@ export type BuildAppOptions = {
   presigner?: Presigner;
   /** Creates client accounts in the central auth service; tests inject a fake. */
   provisioner?: AuthProvisioner;
+  /** Who holds which permission in an org (central auth); tests inject a fake. */
+  directory?: AuthDirectory;
   /** Presigner whose keys start with `keyPrefix`; intake uploads use it. Tests inject a fake. */
   presignerFor?: (keyPrefix: string) => Presigner;
   /** Where pino writes (tests capture it); default stdout. */
@@ -264,14 +268,38 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       roleName: env.CLIENT_ROLE_NAME,
     });
   const intakesRepo = createIntakesRepository(opts.db);
-  const intakesService = createIntakesService(intakesRepo, projectsRepo, provisioner, presigner);
+  const directory =
+    opts.directory ??
+    createAuthDirectory({
+      issuer: env.AUTH_ISSUER,
+      clientId: env.AUTH_SERVICE_CLIENT_ID ?? env.AUTH_CLIENT_ID,
+      clientSecret: env.AUTH_SERVICE_CLIENT_SECRET ?? env.AUTH_CLIENT_SECRET,
+      adminBaseUrl: env.AUTH_ADMIN_BASE_URL,
+    });
+  // Declared before the dispatcher it flushes through: called only once requests arrive.
+  const staffEmail = createStaffNotifier({
+    db: opts.db,
+    directory,
+    appUrl: env.APP_URL ?? env.CORS_ORIGINS[0] ?? "",
+    log: app.log,
+    flush: (ids) => flushEmail(ids),
+  });
+  const intakesService = createIntakesService(
+    intakesRepo,
+    projectsRepo,
+    provisioner,
+    presigner,
+    staffEmail.projectCreated
+  );
   const presignerFor =
     opts.presignerFor ?? ((keyPrefix: string) => presignerFromEnv(env, keyPrefix));
   await app.register(publicIntakeRoutes, {
-    service: createPublicIntakeService(intakesRepo, presignerFor, {
-      maxBytes: env.UPLOAD_MAX_BYTES,
-      allowedTypes: env.UPLOAD_ALLOWED_TYPES,
-    }),
+    service: createPublicIntakeService(
+      intakesRepo,
+      presignerFor,
+      { maxBytes: env.UPLOAD_MAX_BYTES, allowedTypes: env.UPLOAD_ALLOWED_TYPES },
+      staffEmail.intakeSubmitted
+    ),
   });
   await app.register(intakeRoutes, { service: intakesService });
   const milestonesRepo = createMilestonesRepository(opts.db);
@@ -381,7 +409,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       projectsRepo,
       activity,
       provisioner,
-      billingTriggers.onStatusChange
+      billingTriggers.onStatusChange,
+      staffEmail.projectCreated
     ),
   });
   await app.register(milestoneRoutes, { service: milestonesService });
@@ -457,6 +486,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         await billingTriggers.runDaily(jakartaToday());
         // Reconcile even when email is off: rows wait as pending and go out once it is on.
         await reconcileActionEmails(opts.db, emailRepo, jakartaToday(), emailJobs);
+        await staffEmail.reconcile();
         if (env.EMAIL_ENABLED)
           await enqueueReminders(opts.db, emailRepo, jakartaToday(), emailJobs);
         await flushEmail(undefined, EMAIL_CRON_BUDGET_MS);

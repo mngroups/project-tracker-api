@@ -162,3 +162,73 @@ describe("renderEmail bodies", () => {
     expect(html).toContain("Lewat jatuh tempo");
   });
 });
+
+describe("staff emails", () => {
+  const intake: EmailData = {
+    kind: "intake_submitted",
+    companyName: "PT Maju",
+    contactName: "Pak Budi",
+    contactEmail: "budi@maju.id",
+    contactPhone: "0812",
+    projectTitle: "Portal Pelanggan",
+    source: "invite",
+    submittedOn: "2026-12-19",
+    href: "https://app.test/calon-project/i1",
+  };
+  const project: EmailData = {
+    kind: "project_created",
+    projectName: "Portal Pelanggan",
+    code: "PRT",
+    createdByName: "Rina",
+    fromIntake: false,
+    startDate: null,
+    targetDate: "2027-03-31",
+    href: "https://app.test/projects/p1",
+  };
+
+  it("describes a calon project with its contact, source and link", () => {
+    const out = renderEmail(intake, brand);
+    expect(out.subject).toBe("Calon project baru: Portal Pelanggan — PT Maju");
+    expect(out.text).toContain("Ada calon project baru dari PT Maju yang menunggu ditinjau.");
+    for (const line of [
+      "Perusahaan: PT Maju",
+      "Telepon: 0812",
+      "Sumber: Undangan",
+      "Masuk: 19 Desember 2026",
+    ]) {
+      expect(out.text).toContain(line);
+    }
+    expect(out.text).toContain("Lihat calon project: https://app.test/calon-project/i1");
+  });
+
+  it("falls back when a calon project has no title, company or phone", () => {
+    const out = renderEmail(
+      { ...intake, projectTitle: "", companyName: "", contactName: "", contactPhone: "" },
+      brand
+    );
+    expect(out.subject).toBe("Calon project baru: Tanpa judul");
+    expect(renderEmail({ ...intake, projectTitle: "Website – PT Maju" }, brand).subject).toBe(
+      "Calon project baru: Website – PT Maju"
+    );
+    expect(out.text).toContain("Ada calon project baru yang menunggu ditinjau.");
+    expect(out.text).toContain("Kontak: -");
+    expect(out.text).not.toContain("Telepon:");
+    expect(out.text).not.toContain("Perusahaan:");
+  });
+
+  it("describes a new project, by hand or from a calon project", () => {
+    const out = renderEmail(project, brand);
+    expect(out.subject).toBe("Project baru: Portal Pelanggan");
+    expect(out.text).toContain("Project Portal Pelanggan baru saja dibuat.");
+    expect(out.text).toContain("[Project baru]");
+    expect(out.text).toContain("Kode: PRT");
+    expect(out.text).toContain("Target selesai: 31 Maret 2027");
+    expect(out.text).not.toContain("Mulai:");
+    const converted = renderEmail({ ...project, fromIntake: true, code: null }, brand);
+    expect(converted.text).toContain(
+      "Calon project disetujui dan kini menjadi project Portal Pelanggan."
+    );
+    expect(converted.text).toContain("[Dari calon project]");
+    expect(converted.text).not.toContain("Kode:");
+  });
+});

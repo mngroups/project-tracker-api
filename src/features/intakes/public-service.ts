@@ -67,7 +67,9 @@ const toFile = (f: IntakeAttachmentRow) => ({
 export function createPublicIntakeService(
   repo: IntakesRepository,
   presignerFor: (keyPrefix: string) => FilePresigner,
-  limits: { maxBytes: number; allowedTypes: readonly string[] }
+  limits: { maxBytes: number; allowedTypes: readonly string[] },
+  /** After a calon project is submitted: tells the org's Marketing and PMs. Never throws. */
+  onSubmitted?: (orgId: string, intakeId: string) => Promise<void>
 ) {
   async function link(token: string): Promise<IntakeLinkRow> {
     const row = await repo.findLinkByHash(hashToken(token));
@@ -142,6 +144,7 @@ export function createPublicIntakeService(
       const values = { answers, formVersion: body.form_version, ...promote(answers) };
       if (l.kind !== "invite") {
         const row = await repo.insertSubmitted(l.orgId, l.id, values);
+        await onSubmitted?.(l.orgId, row.id);
         return { id: row.id, status: row.status };
       }
       const intake = await repo.findIntakeOfLink(l.orgId, l.id);
@@ -149,6 +152,7 @@ export function createPublicIntakeService(
       if (!intake) throw new AppError(404, MESSAGES_INTAKE.linkNotFound);
       const row = await repo.submitDraft(l.orgId, intake.id, values);
       if (!row) throw new AppError(409, MESSAGES_INTAKE.alreadySubmitted);
+      await onSubmitted?.(l.orgId, row.id);
       return { id: row.id, status: row.status };
     },
 
