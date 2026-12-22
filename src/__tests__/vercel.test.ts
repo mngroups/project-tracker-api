@@ -1,14 +1,14 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { OPENAPI_ENV } from "../../src/openapi.js";
+import { OPENAPI_ENV } from "../openapi.js";
 
 const built = vi.hoisted(() => ({ count: 0 }));
 
-vi.mock("../../src/db/client.js", () => ({
+vi.mock("../db/client.js", () => ({
   createDb: () => ({ db: { execute: async () => undefined }, close: async () => {} }),
 }));
-vi.mock("../../src/app.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/app.js")>();
+vi.mock("../app.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../app.js")>();
   return {
     ...actual,
     buildApp: async (...args: Parameters<typeof actual.buildApp>) => {
@@ -23,7 +23,7 @@ let base: string;
 
 beforeAll(async () => {
   Object.assign(process.env, OPENAPI_ENV);
-  const { default: handler } = await import("../index.js");
+  const { default: handler } = await import("../vercel.js");
   server = createServer((req, res) => void handler(req, res));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

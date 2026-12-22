@@ -15,6 +15,7 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/server.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/db/migrations dist/db/migrations",
+    "build:vercel": "node scripts/bundle-vercel.mjs",
     "start": "node dist/server.js",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
@@ -65,6 +66,7 @@
     "@types/react": "^19.3.3",
     "@vitest/coverage-v8": "^4.1.12",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.25.12",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
     "release-it": "21.1.3",

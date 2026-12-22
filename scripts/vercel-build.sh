@@ -12,3 +12,5 @@ else
   echo "skipping migrations on ${VERCEL_ENV:-unknown} deployment (set MIGRATE_ON_PREVIEW=true to opt in)"
 fi
 pnpm build
+# The function serves vercel-bundle/ (see scripts/bundle-vercel.mjs), not dist/.
+pnpm build:vercel

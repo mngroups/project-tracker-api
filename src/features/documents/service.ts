@@ -15,7 +15,6 @@ import type {
 import { requireBilling, toProfile } from "../billing/service.js";
 import type { LetterheadRepository } from "./letterhead-repository.js";
 import { fetchLogo, loadBackground } from "./logo.js";
-import { renderInvoicePdf } from "./render.js";
 import {
   LETTERHEAD_MAX_BYTES,
   LETTERHEAD_TYPES,
@@ -85,6 +84,9 @@ export function createDocumentsService(d: DocumentsDeps) {
         ? loadBackground(d.presigner, snapshot.letterhead.s3Key, fetchImpl)
         : Promise.resolve(null),
     ]);
+    // Loaded on first use: the PDF renderer (React, fontkit, sharp) costs about a
+    // second on every cold start, and only invoice PDFs need it.
+    const { renderInvoicePdf } = await import("./render.js");
     return renderInvoicePdf({ invoice, snapshot, logo, background, draft });
   }
 
