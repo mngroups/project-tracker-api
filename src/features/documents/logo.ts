@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import type { Presigner } from "../../app.js";
 
 const TIMEOUT_MS = 3000;
@@ -29,6 +28,8 @@ export async function fetchLogo(
   const bytes = Buffer.from(await res.arrayBuffer());
   // React-PDF draws PNG and JPEG only.
   if ((res.headers.get("content-type") ?? "").includes("webp")) {
+    // Loaded here, not at boot: sharp slows every cold start and only WebP logos need it.
+    const { default: sharp } = await import("sharp");
     return sharp(bytes).png().toBuffer();
   }
   return bytes;

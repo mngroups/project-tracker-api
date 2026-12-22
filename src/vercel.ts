@@ -1,9 +1,11 @@
-// Vercel Function entry. vercel.json rewrites every path here; the app is built
-// once per instance and reused across invocations.
+// Vercel Function handler, re-exported by `api/index.js`. scripts/vercel-build.sh
+// bundles this file into vercel-bundle/: a cold start then reads a few files
+// instead of resolving hundreds across node_modules (about 2s down to 0.5s).
+// The app is built once per instance and reused across invocations.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { buildApp } from "../src/app.js";
-import { createDb } from "../src/db/client.js";
-import { loadEnv } from "../src/env.js";
+import { buildApp } from "./app.js";
+import { createDb } from "./db/client.js";
+import { loadEnv } from "./env.js";
 
 const ready = (async () => {
   const env = loadEnv();

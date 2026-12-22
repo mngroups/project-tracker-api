@@ -25,6 +25,7 @@ describe("vercel-build.sh", () => {
     expect(run({ VERCEL_ENV: "production" })).toEqual([
       "db:migrate db=postgres://pooler/app",
       "build db=postgres://pooler/app",
+      "build:vercel db=postgres://pooler/app",
     ]);
   });
 
@@ -37,7 +38,10 @@ describe("vercel-build.sh", () => {
   });
 
   it("never runs a branch's migrations on preview deployments unless opted in", () => {
-    expect(run({ VERCEL_ENV: "preview" })).toEqual(["build db=postgres://pooler/app"]);
+    expect(run({ VERCEL_ENV: "preview" })).toEqual([
+      "build db=postgres://pooler/app",
+      "build:vercel db=postgres://pooler/app",
+    ]);
     expect(run({ VERCEL_ENV: "preview", MIGRATE_ON_PREVIEW: "true" })[0]).toMatch(/^db:migrate/);
   });
 });

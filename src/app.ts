@@ -193,7 +193,7 @@ function serverOptions(
   };
 }
 
-/** Builds the app without listening; `src/server.ts` (Docker) and `api/index.ts` (Vercel) share it. */
+/** Builds the app without listening; `src/server.ts` (Docker) and `src/vercel.ts` (Vercel) share it. */
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
   const { env } = opts;
   const app = Fastify({

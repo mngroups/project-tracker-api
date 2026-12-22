@@ -12,7 +12,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov", "json-summary"],
-      include: ["src/**/*.ts", "api/**/*.ts"],
+      include: ["src/**/*.ts"],
       exclude: ["**/__tests__/**", "src/server.ts", "src/db/migrate.ts", "src/db/migrations/**"],
       thresholds: { lines: 80, statements: 80, functions: 80, branches: 80 },
     },
