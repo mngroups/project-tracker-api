@@ -566,8 +566,31 @@ describe("booking link", () => {
       "platform",
       "how_found",
       "meeting_slot",
+      "meeting_days",
+      "meeting_times",
       "meeting_media",
     ]);
+  });
+
+  it("without a connected calendar takes day/time preferences and keeps the lead before discovery", async () => {
+    await boot({ connected: false });
+    const token = await link("booking");
+    expect((await slotsOf(token)).available).toBe(false);
+    const res = await submitBooking(
+      token,
+      bookingAnswers({ meeting_days: ["senin"], meeting_times: ["pagi"] })
+    );
+    expect(res.statusCode).toBe(200);
+    const [row] = await db.select().from(intakes);
+    expect(row?.meetingStart).toBeNull();
+    const [lead] = await db.select().from(leads);
+    expect(lead?.stage).toBe("new");
+    const notes = (await db.select().from(leadActivities)).map((a) => a.body);
+    expect(notes).toContain("Booking discovery lewat link booking (jadwal belum dipilih)");
+    // Without a slot the preferences are required.
+    expect(
+      (await submitBooking(token, bookingAnswers({ email: "x@y.id", whatsapp: "0811" }))).statusCode
+    ).toBe(422);
   });
 
   it("lists free slots", async () => {

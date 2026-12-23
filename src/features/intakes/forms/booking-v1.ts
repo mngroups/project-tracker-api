@@ -36,13 +36,15 @@ export const BOOKING_V1: FormSpec = {
             { value: "shopify", label: "Shopify" },
           ],
         },
-        questionOf("how_found"),
+        { ...questionOf("how_found"), label: "Dari mana kamu tahu tentang kami? (opsional)" },
       ],
     },
     {
       id: "jadwal",
       title: "Jadwal",
-      questions: [{ ...questionOf("meeting_slot"), required: true }, questionOf("meeting_media")],
+      // Exactly Discovery v2's schedule: the slot, with day/time preferences as the fallback when
+      // the calendar is not connected or unreachable (required only while no slot is picked).
+      questions: ["meeting_slot", "meeting_days", "meeting_times", "meeting_media"].map(questionOf),
     },
   ],
 };
