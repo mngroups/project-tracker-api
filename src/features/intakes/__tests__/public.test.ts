@@ -771,6 +771,15 @@ describe("website-lead-v1 submit", () => {
     expect(row?.answers).toEqual(LEAD);
   });
 
+  it("suggests the setup template of the platform the lead picked", async () => {
+    const { token } = await publicLink();
+    const sent = lead({ answers: { ...LEAD, platform: "shopify" } });
+    expect((await anon("POST", `/v1/intake/${token}/submit`, sent)).statusCode).toBe(200);
+    const id = (await db.select().from(intakes))[0]?.id;
+    const d = (await manage(pm, "GET", `/v1/intakes/${id}`)).json().data;
+    expect(d.suggested_template_id).toBe("shopify-mulai");
+  });
+
   it("refuses an invite link and stores nothing new", async () => {
     const { token } = await invite();
     const res = await anon("POST", `/v1/intake/${token}/submit`, lead());
