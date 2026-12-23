@@ -121,9 +121,12 @@ export function createIntakesRepository(db: Db) {
     async rotateLink(
       orgId: string,
       kind: OrgLinkKind,
-      createdBy: string
+      createdBy: string,
+      /** Seals the raw token for showing it again; null keeps only the hash. */
+      seal: (token: string) => string | null = () => null
     ): Promise<{ link: IntakeLinkRow; token: string }> {
       const { token, hash } = newToken();
+      const tokenSealed = seal(token);
       return db.transaction(async (tx) => {
         await tx
           .update(intakeLinks)
@@ -137,7 +140,7 @@ export function createIntakesRepository(db: Db) {
           );
         const [link] = await tx
           .insert(intakeLinks)
-          .values({ orgId, kind, tokenHash: hash, createdBy })
+          .values({ orgId, kind, tokenHash: hash, tokenSealed, createdBy })
           .returning();
         return { link: link as IntakeLinkRow, token };
       });

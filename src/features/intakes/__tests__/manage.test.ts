@@ -138,7 +138,7 @@ describe("links", () => {
       answers: { business_name: "PT Maju", contact_name: "Budi", email: "budi@maju.id" },
     });
     const list = (await call(marketing, "GET", "/v1/intake-links")).json().data;
-    expect(list.public).toEqual({ id: null, active: false, created_at: null });
+    expect(list.public).toEqual({ id: null, active: false, created_at: null, token: null });
     expect(list.invites).toHaveLength(1);
     expect(list.invites[0]).toMatchObject({
       id: d.id,
@@ -166,7 +166,7 @@ describe("links", () => {
 
   it("reports the website link apart from the public one, without the token", async () => {
     const before = (await call(pm, "GET", "/v1/intake-links")).json().data;
-    expect(before.website).toEqual({ id: null, active: false, created_at: null });
+    expect(before.website).toEqual({ id: null, active: false, created_at: null, token: null });
     const res = await call(pm, "POST", "/v1/intake-links", { kind: "website" });
     expect(res.json().data).toMatchObject({ kind: "website", intake_id: null });
     const list = (await call(pm, "GET", "/v1/intake-links")).json().data;

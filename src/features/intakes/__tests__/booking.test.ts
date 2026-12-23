@@ -17,6 +17,7 @@ import type { Db } from "../../../db/client.js";
 import {
   calendarConnections,
   emailOutbox,
+  intakeLinks,
   intakes,
   leadActivities,
   leads,
@@ -704,5 +705,43 @@ describe("booking link", () => {
     const one = await manage("GET", `/v1/intakes/${row?.id}`);
     expect(one.statusCode).toBe(200);
     expect(one.json().data.form_version).toBe("booking-v1");
+  });
+});
+
+describe("active org links", () => {
+  it("shows the live public, website and booking links again, never a revoked one", async () => {
+    await boot({ connected: false });
+    const pub1 = await link("public");
+    const pub2 = await link("public");
+    const site = await link("website");
+    const book = await link("booking");
+    const list = (await manage("GET", "/v1/intake-links")).json().data;
+    expect(list.public).toMatchObject({ active: true, token: pub2 });
+    expect(list.website).toMatchObject({ active: true, token: site });
+    expect(list.booking).toMatchObject({ active: true, token: book });
+    expect(JSON.stringify(list)).not.toContain(pub1);
+    // Stored sealed, never as the raw token.
+    const rows = await db.select().from(intakeLinks);
+    expect(rows.every((r) => r.tokenSealed !== null)).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain(book);
+  });
+
+  it("answers token null for a link made before sealing, or a revoked one", async () => {
+    await boot({ connected: false });
+    const t = await link("booking");
+    await db.update(intakeLinks).set({ tokenSealed: null });
+    let list = (await manage("GET", "/v1/intake-links")).json().data;
+    expect(list.booking).toMatchObject({ active: true, token: null });
+    expect(JSON.stringify(list)).not.toContain(t);
+    list = (await manage("GET", "/v1/intake-links")).json().data;
+    expect(list.public).toEqual({ id: null, active: false, created_at: null, token: null });
+  });
+
+  it("answers token null when the sealed value does not open", async () => {
+    await boot({ connected: false });
+    await link("website");
+    await db.update(intakeLinks).set({ tokenSealed: encryptToken("x", Buffer.alloc(32, 1)) });
+    const list = (await manage("GET", "/v1/intake-links")).json().data;
+    expect(list.website).toMatchObject({ active: true, token: null });
   });
 });

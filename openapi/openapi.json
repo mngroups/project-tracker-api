@@ -1520,12 +1520,17 @@
                             "created_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "token": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "id",
                             "active",
-                            "created_at"
+                            "created_at",
+                            "token"
                           ],
                           "additionalProperties": false
                         },
@@ -1542,12 +1547,17 @@
                             "created_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "token": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "id",
                             "active",
-                            "created_at"
+                            "created_at",
+                            "token"
                           ],
                           "additionalProperties": false
                         },
@@ -1564,12 +1574,17 @@
                             "created_at": {
                               "nullable": true,
                               "type": "string"
+                            },
+                            "token": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "id",
                             "active",
-                            "created_at"
+                            "created_at",
+                            "token"
                           ],
                           "additionalProperties": false
                         },
