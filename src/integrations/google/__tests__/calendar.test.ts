@@ -107,8 +107,8 @@ describe("freeBusy", () => {
     ]);
   });
 
-  it("returns [] when the calendar has no busy entry", async () => {
-    const f = vi.fn().mockResolvedValue(res(200, {}));
+  it("returns [] when the calendar has no busy periods", async () => {
+    const f = vi.fn().mockResolvedValue(res(200, { calendars: { primary: {} } }));
     expect(await setup(f).freeBusy("t", "primary", new Date(), new Date())).toEqual([]);
   });
 
@@ -117,6 +117,32 @@ describe("freeBusy", () => {
     await expect(setup(f).freeBusy("t", "primary", new Date(), new Date())).rejects.toMatchObject({
       kind: "failed",
     });
+  });
+});
+
+describe("freeBusy fail-closed", () => {
+  const run = (body: unknown) =>
+    setup(vi.fn().mockResolvedValue(res(200, body))).freeBusy(
+      "t",
+      "primary",
+      new Date(),
+      new Date()
+    );
+
+  it("fails when the calendar entry is missing", async () => {
+    await expect(run({ calendars: {} })).rejects.toMatchObject({ kind: "failed" });
+  });
+
+  it("fails when the calendar has errors", async () => {
+    await expect(
+      run({ calendars: { primary: { errors: [{ reason: "notFound" }] } } })
+    ).rejects.toMatchObject({ kind: "failed" });
+  });
+
+  it("fails on an invalid busy date", async () => {
+    await expect(
+      run({ calendars: { primary: { busy: [{ start: "nope", end: "2026-12-29T07:00:00Z" }] } } })
+    ).rejects.toMatchObject({ kind: "failed" });
   });
 });
 
@@ -163,6 +189,41 @@ describe("insertEvent", () => {
 });
 
 describe("failures", () => {
+  it("passes an AbortSignal to fetch", async () => {
+    const f = vi.fn().mockResolvedValue(res(200, { access_token: "a" }));
+    await setup(f).accessToken("r");
+    expect((f.mock.calls[0] as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("maps a network TypeError to failed", async () => {
+    const f = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
+    await expect(setup(f).accessToken("r")).rejects.toMatchObject({ kind: "failed" });
+  });
+
+  it("maps a non-JSON token error body to failed", async () => {
+    const f = vi.fn().mockResolvedValue(new Response("<html>", { status: 400 }));
+    await expect(setup(f).accessToken("r")).rejects.toMatchObject({ kind: "failed" });
+  });
+
+  it("fails when access_token is missing", async () => {
+    const f = vi.fn().mockResolvedValue(res(200, {}));
+    await expect(setup(f).accessToken("r")).rejects.toMatchObject({ kind: "failed" });
+  });
+
+  it("fails when the inserted event has no id", async () => {
+    const f = vi.fn().mockResolvedValue(res(200, {}));
+    await expect(
+      setup(f).insertEvent("t", "primary", {
+        summary: "s",
+        description: "d",
+        start: new Date(),
+        end: new Date(),
+        meet: false,
+        requestId: "r",
+      })
+    ).rejects.toMatchObject({ kind: "failed" });
+  });
+
   it("maps an aborted fetch to failed", async () => {
     const f = vi.fn().mockRejectedValue(new DOMException("aborted", "AbortError"));
     await expect(setup(f).accessToken("r")).rejects.toMatchObject({ kind: "failed" });

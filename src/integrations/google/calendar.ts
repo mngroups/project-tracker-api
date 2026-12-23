@@ -114,6 +114,9 @@ export function createGoogleCalendar(cfg: GoogleCalendarConfig) {
 
     async accessToken(refreshToken: string): Promise<string> {
       const t = await token({ refresh_token: refreshToken, grant_type: "refresh_token" });
+      if (!t.access_token) {
+        throw new GoogleCalendarError("Respons Google tidak lengkap", "failed");
+      }
       return t.access_token;
     },
 
@@ -134,12 +137,20 @@ export function createGoogleCalendar(cfg: GoogleCalendarConfig) {
         }),
       });
       const data = await json<{
-        calendars?: Record<string, { busy?: { start: string; end: string }[] }>;
+        calendars?: Record<string, { busy?: { start: string; end: string }[]; errors?: unknown[] }>;
       }>(res);
-      return (data.calendars?.[calendarId]?.busy ?? []).map((b) => ({
-        start: new Date(b.start),
-        end: new Date(b.end),
-      }));
+      const entry = data.calendars?.[calendarId];
+      if (!entry || (entry.errors?.length ?? 0) > 0) {
+        throw new GoogleCalendarError("Kalender tidak dapat dibaca", "failed");
+      }
+      return (entry.busy ?? []).map((b) => {
+        const start = new Date(b.start);
+        const end = new Date(b.end);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+          throw new GoogleCalendarError("Respons Google Calendar tidak valid", "failed");
+        }
+        return { start, end };
+      });
     },
 
     async insertEvent(
@@ -172,7 +183,8 @@ export function createGoogleCalendar(cfg: GoogleCalendarConfig) {
         headers: authHeaders(accessToken),
         body: JSON.stringify(body),
       });
-      const data = await json<{ id: string }>(res);
+      const data = await json<{ id?: string }>(res);
+      if (!data.id) throw new GoogleCalendarError("Respons Google tidak lengkap", "failed");
       return { id: data.id };
     },
   };
