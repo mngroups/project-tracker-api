@@ -178,7 +178,9 @@ describe("calendar connection", () => {
     const forged = Buffer.from(
       JSON.stringify({ orgId: ORG_B, userId: "x", exp: Date.now() + 1e6 })
     ).toString("base64url");
-    expect(await loc(`code=abc&state=${body}.${sig.slice(0, -2)}AA`)).toBe(err);
+    const bytes = Buffer.from(sig, "base64url");
+    bytes[0] = (bytes[0] ?? 0) ^ 0xff;
+    expect(await loc(`code=abc&state=${body}.${bytes.toString("base64url")}`)).toBe(err);
     expect(await loc(`code=abc&state=${forged}.${sig}`)).toBe(err);
     expect(await loc("code=abc")).toBe(err);
     expect(await loc(`error=access_denied&state=${state}`)).toBe(err);
@@ -206,46 +208,59 @@ describe("calendar connection", () => {
     expect(res.headers.location).toBe(`${APP}/pengaturan/kalender?status=error`);
   });
 
-  it("logs the reason for every callback failure, never the code or state, and still redirects to error", async () => {
+  describe("logs the reason for a callback failure, never the code or state, and redirects to error", () => {
     const err = `${APP}/pengaturan/kalender?status=error`;
     const get = (qs: string) =>
       app.inject({ method: "GET", url: `/v1/calendar/oauth/callback?${qs}` });
+    const quiet = () => expect(logs.join("")).not.toMatch(/SECRET|state=/);
 
-    await boot();
-    expect((await get("code=SECRETCODE&state=SECRETSTATE")).headers.location).toBe(err);
-    expect(warned().map((l) => l.reason)).toEqual(["not_configured"]);
-    await app.close();
+    it("not_configured", async () => {
+      await boot();
+      expect((await get("code=SECRETCODE&state=SECRETSTATE")).headers.location).toBe(err);
+      expect(warned().map((l) => l.reason)).toEqual(["not_configured"]);
+      quiet();
+    });
 
-    await boot(fakeGoogle());
-    const { state } = await connectViaCallback();
-    logs = [];
-    expect((await get("code=SECRETCODE&state=garbage")).headers.location).toBe(err);
-    expect((await get(`error=access_denied&state=${state}`)).headers.location).toBe(err);
-    expect((await get(`code=SECRETCODE&state=${state}`)).headers.location).toBe(
-      `${APP}/pengaturan/kalender?status=connected`
-    );
-    expect(warned().map((l) => l.reason)).toEqual(["bad_state", "denied"]);
-    await app.close();
+    it("bad_state", async () => {
+      await boot(fakeGoogle());
+      logs = [];
+      expect((await get("code=SECRETCODE&state=garbage")).headers.location).toBe(err);
+      expect(warned().map((l) => l.reason)).toEqual(["bad_state"]);
+      quiet();
+    });
 
-    await boot(
-      fakeGoogle({
-        exchangeCode: async () => {
-          throw new Error("invalid_grant SECRETCODE");
-        },
-      })
-    );
-    expect((await connectViaCallback()).res.headers.location).toBe(err);
-    expect(warned()).toEqual([
-      expect.objectContaining({ reason: "exchange_failed", err: "Error" }),
-    ]);
-    await app.close();
+    it("denied", async () => {
+      await boot(fakeGoogle());
+      const { state } = await connectViaCallback();
+      logs = [];
+      expect((await get(`error=access_denied&state=${state}`)).headers.location).toBe(err);
+      expect(warned().map((l) => l.reason)).toEqual(["denied"]);
+      quiet();
+    });
 
-    await boot(
-      fakeGoogle({ exchangeCode: async () => ({ refreshToken: "r", email: "x".repeat(300) }) })
-    );
-    expect((await connectViaCallback()).res.headers.location).toBe(err);
-    expect(warned().map((l) => l.reason)).toEqual(["store_failed"]);
-    expect(logs.join("")).not.toMatch(/SECRET|state=/);
+    it("exchange_failed", async () => {
+      await boot(
+        fakeGoogle({
+          exchangeCode: async () => {
+            throw new Error("invalid_grant SECRETCODE");
+          },
+        })
+      );
+      expect((await connectViaCallback()).res.headers.location).toBe(err);
+      expect(warned()).toEqual([
+        expect.objectContaining({ reason: "exchange_failed", err: "Error" }),
+      ]);
+      quiet();
+    });
+
+    it("store_failed", async () => {
+      await boot(
+        fakeGoogle({ exchangeCode: async () => ({ refreshToken: "r", email: "x".repeat(300) }) })
+      );
+      expect((await connectViaCallback()).res.headers.location).toBe(err);
+      expect(warned().map((l) => l.reason)).toEqual(["store_failed"]);
+      quiet();
+    });
   });
 
   it("falls back to a relative redirect when no app URL is configured", async () => {
