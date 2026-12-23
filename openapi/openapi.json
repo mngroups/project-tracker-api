@@ -1829,6 +1829,1660 @@
         }
       }
     },
+    "/v1/leads": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "contacted",
+                "discovery_scheduled",
+                "discovery_done",
+                "proposal",
+                "won",
+                "lost"
+              ]
+            },
+            "in": "query",
+            "name": "stage",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "me"
+              ]
+            },
+            "in": "query",
+            "name": "owner",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "in": "query",
+            "name": "due",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "business_name": {
+                                "type": "string"
+                              },
+                              "whatsapp": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "website",
+                                  "instagram",
+                                  "referral",
+                                  "event",
+                                  "whatsapp",
+                                  "lainnya"
+                                ]
+                              },
+                              "platform": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "omza",
+                                  "shopify"
+                                ]
+                              },
+                              "stage": {
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "contacted",
+                                  "discovery_scheduled",
+                                  "discovery_done",
+                                  "proposal",
+                                  "won",
+                                  "lost"
+                                ]
+                              },
+                              "owner_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "next_follow_up_on": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "due": {
+                                "type": "boolean"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "business_name",
+                              "whatsapp",
+                              "email",
+                              "source",
+                              "platform",
+                              "stage",
+                              "owner_name",
+                              "next_follow_up_on",
+                              "due",
+                              "updated_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "business_name": {
+                    "type": "string",
+                    "maxLength": 150
+                  },
+                  "whatsapp": {
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "email": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "website",
+                      "instagram",
+                      "referral",
+                      "event",
+                      "whatsapp",
+                      "lainnya"
+                    ]
+                  },
+                  "services": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  },
+                  "platform": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "omza",
+                      "shopify"
+                    ]
+                  },
+                  "next_follow_up_on": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "source"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "business_name": {
+                          "type": "string"
+                        },
+                        "whatsapp": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "website",
+                            "instagram",
+                            "referral",
+                            "event",
+                            "whatsapp",
+                            "lainnya"
+                          ]
+                        },
+                        "platform": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "omza",
+                            "shopify"
+                          ]
+                        },
+                        "stage": {
+                          "type": "string",
+                          "enum": [
+                            "new",
+                            "contacted",
+                            "discovery_scheduled",
+                            "discovery_done",
+                            "proposal",
+                            "won",
+                            "lost"
+                          ]
+                        },
+                        "owner_name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "next_follow_up_on": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "due": {
+                          "type": "boolean"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "lost_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "owner_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "activities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "note",
+                                  "stage_change",
+                                  "system"
+                                ]
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "created_by": {
+                                "type": "string"
+                              },
+                              "created_by_name": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "body",
+                              "created_by",
+                              "created_by_name",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "intakes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "form_version": {
+                                "type": "string"
+                              },
+                              "submitted_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "meeting_start": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "booking_status": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "form_version",
+                              "submitted_at",
+                              "meeting_start",
+                              "booking_status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "business_name",
+                        "whatsapp",
+                        "email",
+                        "source",
+                        "platform",
+                        "stage",
+                        "owner_name",
+                        "next_follow_up_on",
+                        "due",
+                        "updated_at",
+                        "services",
+                        "lost_reason",
+                        "owner_id",
+                        "project_id",
+                        "project_code",
+                        "created_at",
+                        "activities",
+                        "intakes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/leads/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "business_name": {
+                          "type": "string"
+                        },
+                        "whatsapp": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "website",
+                            "instagram",
+                            "referral",
+                            "event",
+                            "whatsapp",
+                            "lainnya"
+                          ]
+                        },
+                        "platform": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "omza",
+                            "shopify"
+                          ]
+                        },
+                        "stage": {
+                          "type": "string",
+                          "enum": [
+                            "new",
+                            "contacted",
+                            "discovery_scheduled",
+                            "discovery_done",
+                            "proposal",
+                            "won",
+                            "lost"
+                          ]
+                        },
+                        "owner_name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "next_follow_up_on": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "due": {
+                          "type": "boolean"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "lost_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "owner_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "activities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "note",
+                                  "stage_change",
+                                  "system"
+                                ]
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "created_by": {
+                                "type": "string"
+                              },
+                              "created_by_name": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "body",
+                              "created_by",
+                              "created_by_name",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "intakes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "form_version": {
+                                "type": "string"
+                              },
+                              "submitted_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "meeting_start": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "booking_status": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "form_version",
+                              "submitted_at",
+                              "meeting_start",
+                              "booking_status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "business_name",
+                        "whatsapp",
+                        "email",
+                        "source",
+                        "platform",
+                        "stage",
+                        "owner_name",
+                        "next_follow_up_on",
+                        "due",
+                        "updated_at",
+                        "services",
+                        "lost_reason",
+                        "owner_id",
+                        "project_id",
+                        "project_code",
+                        "created_at",
+                        "activities",
+                        "intakes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "business_name": {
+                    "type": "string",
+                    "maxLength": 150
+                  },
+                  "whatsapp": {
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "email": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "website",
+                      "instagram",
+                      "referral",
+                      "event",
+                      "whatsapp",
+                      "lainnya"
+                    ]
+                  },
+                  "services": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  },
+                  "platform": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "omza",
+                      "shopify"
+                    ]
+                  },
+                  "stage": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "contacted",
+                      "discovery_scheduled",
+                      "discovery_done",
+                      "proposal",
+                      "won",
+                      "lost"
+                    ]
+                  },
+                  "lost_reason": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "next_follow_up_on": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "business_name": {
+                          "type": "string"
+                        },
+                        "whatsapp": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "website",
+                            "instagram",
+                            "referral",
+                            "event",
+                            "whatsapp",
+                            "lainnya"
+                          ]
+                        },
+                        "platform": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "omza",
+                            "shopify"
+                          ]
+                        },
+                        "stage": {
+                          "type": "string",
+                          "enum": [
+                            "new",
+                            "contacted",
+                            "discovery_scheduled",
+                            "discovery_done",
+                            "proposal",
+                            "won",
+                            "lost"
+                          ]
+                        },
+                        "owner_name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "next_follow_up_on": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "due": {
+                          "type": "boolean"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "lost_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "owner_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "activities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "note",
+                                  "stage_change",
+                                  "system"
+                                ]
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "created_by": {
+                                "type": "string"
+                              },
+                              "created_by_name": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "body",
+                              "created_by",
+                              "created_by_name",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "intakes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "form_version": {
+                                "type": "string"
+                              },
+                              "submitted_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "meeting_start": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "booking_status": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "form_version",
+                              "submitted_at",
+                              "meeting_start",
+                              "booking_status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "business_name",
+                        "whatsapp",
+                        "email",
+                        "source",
+                        "platform",
+                        "stage",
+                        "owner_name",
+                        "next_follow_up_on",
+                        "due",
+                        "updated_at",
+                        "services",
+                        "lost_reason",
+                        "owner_id",
+                        "project_id",
+                        "project_code",
+                        "created_at",
+                        "activities",
+                        "intakes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/leads/{id}/take-over": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "business_name": {
+                          "type": "string"
+                        },
+                        "whatsapp": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "website",
+                            "instagram",
+                            "referral",
+                            "event",
+                            "whatsapp",
+                            "lainnya"
+                          ]
+                        },
+                        "platform": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "omza",
+                            "shopify"
+                          ]
+                        },
+                        "stage": {
+                          "type": "string",
+                          "enum": [
+                            "new",
+                            "contacted",
+                            "discovery_scheduled",
+                            "discovery_done",
+                            "proposal",
+                            "won",
+                            "lost"
+                          ]
+                        },
+                        "owner_name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "next_follow_up_on": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "due": {
+                          "type": "boolean"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "lost_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "owner_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "activities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "note",
+                                  "stage_change",
+                                  "system"
+                                ]
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "created_by": {
+                                "type": "string"
+                              },
+                              "created_by_name": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "body",
+                              "created_by",
+                              "created_by_name",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "intakes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "form_version": {
+                                "type": "string"
+                              },
+                              "submitted_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "meeting_start": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "booking_status": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "form_version",
+                              "submitted_at",
+                              "meeting_start",
+                              "booking_status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "business_name",
+                        "whatsapp",
+                        "email",
+                        "source",
+                        "platform",
+                        "stage",
+                        "owner_name",
+                        "next_follow_up_on",
+                        "due",
+                        "updated_at",
+                        "services",
+                        "lost_reason",
+                        "owner_id",
+                        "project_id",
+                        "project_code",
+                        "created_at",
+                        "activities",
+                        "intakes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/leads/{id}/notes": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "next_follow_up_on": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "business_name": {
+                          "type": "string"
+                        },
+                        "whatsapp": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "website",
+                            "instagram",
+                            "referral",
+                            "event",
+                            "whatsapp",
+                            "lainnya"
+                          ]
+                        },
+                        "platform": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "omza",
+                            "shopify"
+                          ]
+                        },
+                        "stage": {
+                          "type": "string",
+                          "enum": [
+                            "new",
+                            "contacted",
+                            "discovery_scheduled",
+                            "discovery_done",
+                            "proposal",
+                            "won",
+                            "lost"
+                          ]
+                        },
+                        "owner_name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "next_follow_up_on": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "due": {
+                          "type": "boolean"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "services": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "lost_reason": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "owner_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "project_code": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "activities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "note",
+                                  "stage_change",
+                                  "system"
+                                ]
+                              },
+                              "body": {
+                                "type": "string"
+                              },
+                              "created_by": {
+                                "type": "string"
+                              },
+                              "created_by_name": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "body",
+                              "created_by",
+                              "created_by_name",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "intakes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "form_version": {
+                                "type": "string"
+                              },
+                              "submitted_at": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "meeting_start": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "booking_status": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "form_version",
+                              "submitted_at",
+                              "meeting_start",
+                              "booking_status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "business_name",
+                        "whatsapp",
+                        "email",
+                        "source",
+                        "platform",
+                        "stage",
+                        "owner_name",
+                        "next_follow_up_on",
+                        "due",
+                        "updated_at",
+                        "services",
+                        "lost_reason",
+                        "owner_id",
+                        "project_id",
+                        "project_code",
+                        "created_at",
+                        "activities",
+                        "intakes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/leads/{id}/invite": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "token": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "token"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/calendar": {
       "get": {
         "responses": {

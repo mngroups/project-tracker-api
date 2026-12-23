@@ -206,7 +206,12 @@ export function createIntakesService(
     },
 
     /** The raw token leaves the server here, once; only its hash is stored. */
-    async createLink(caller: Caller, body: CreateLinkBody): Promise<CreatedLink> {
+    async createLink(
+      caller: Caller,
+      body: CreateLinkBody,
+      /** The lead an invite is for (already checked to belong to the caller's org). */
+      leadId: string | null = null
+    ): Promise<CreatedLink> {
       if (body.kind !== "invite") {
         try {
           const { link, token } = await repo.rotateLink(caller.orgId, body.kind, caller.userId);
@@ -233,7 +238,8 @@ export function createIntakesService(
         caller.orgId,
         caller.userId,
         body.label,
-        { answers, formVersion: CURRENT_FORM_VERSION, ...promote(answers) }
+        { answers, formVersion: CURRENT_FORM_VERSION, ...promote(answers) },
+        leadId
       );
       return { id: link.id, kind: "invite", token, intake_id: intake.id };
     },

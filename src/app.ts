@@ -74,6 +74,9 @@ import { createPublicIntakeService } from "./features/intakes/public-service.js"
 import { createIntakesRepository } from "./features/intakes/repository.js";
 import { intakeRoutes } from "./features/intakes/routes.js";
 import { createIntakesService } from "./features/intakes/service.js";
+import { createLeadsRepository } from "./features/leads/repository.js";
+import { leadRoutes } from "./features/leads/routes.js";
+import { createLeadsService } from "./features/leads/service.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
 import { createMilestonesService, type MilestonesService } from "./features/milestones/service.js";
@@ -334,6 +337,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ),
   });
   await app.register(intakeRoutes, { service: intakesService });
+  await app.register(leadRoutes, {
+    service: createLeadsService(createLeadsRepository(opts.db), intakesService, {
+      appUrl: appUrlForLinks,
+    }),
+  });
   await app.register(calendarRoutes, {
     service: createCalendarService({
       repo: calendarRepo,

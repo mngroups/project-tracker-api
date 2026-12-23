@@ -91,17 +91,24 @@ export function createIntakesRepository(db: Db) {
       orgId: string,
       createdBy: string,
       label: string,
-      prefill: IntakeValues
+      prefill: IntakeValues,
+      leadId: string | null = null
     ): Promise<{ link: IntakeLinkRow; intake: IntakeRow; token: string }> {
       const { token, hash } = newToken();
       return db.transaction(async (tx) => {
         const [link] = await tx
           .insert(intakeLinks)
-          .values({ orgId, kind: "invite", tokenHash: hash, label, createdBy })
+          .values({ orgId, kind: "invite", tokenHash: hash, label, createdBy, leadId })
           .returning();
         const [intake] = await tx
           .insert(intakes)
-          .values({ ...prefill, orgId, linkId: (link as IntakeLinkRow).id, status: "draft" })
+          .values({
+            ...prefill,
+            orgId,
+            linkId: (link as IntakeLinkRow).id,
+            status: "draft",
+            leadId,
+          })
           .returning();
         return { link: link as IntakeLinkRow, intake: intake as IntakeRow, token };
       });
