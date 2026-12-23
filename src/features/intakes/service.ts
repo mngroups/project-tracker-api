@@ -6,7 +6,13 @@ import { type AuthProvisioner, ProvisioningError } from "../../integrations/auth
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
 import { findTemplate } from "../projects/templates.js";
 import type { Answers } from "./forms/answers.js";
-import { formFor, promote, serializeForm, suggestedTemplate } from "./forms/index.js";
+import {
+  CURRENT_FORM_VERSION,
+  formFor,
+  promote,
+  serializeForm,
+  suggestedTemplate,
+} from "./forms/index.js";
 import { type FormSpec, OTHER_VALUE, otherKey } from "./forms/spec.js";
 import type { IntakeListRow, IntakesRepository } from "./repository.js";
 import type {
@@ -55,6 +61,9 @@ const summary = (r: IntakeListRow): IntakeSummary => ({
   submitted_at: iso(r.submittedAt),
   created_at: r.createdAt.toISOString(),
   project_id: r.projectId,
+  meeting_start: iso(r.meetingStart),
+  meeting_end: iso(r.meetingEnd),
+  booking_status: r.bookingStatus,
 });
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -224,7 +233,7 @@ export function createIntakesService(
         caller.orgId,
         caller.userId,
         body.label,
-        { answers, ...promote(answers) }
+        { answers, formVersion: CURRENT_FORM_VERSION, ...promote(answers) }
       );
       return { id: link.id, kind: "invite", token, intake_id: intake.id };
     },

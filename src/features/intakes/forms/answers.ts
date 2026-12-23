@@ -21,6 +21,7 @@ export const MESSAGES_ANSWER = {
   invalidLink: "Tautan harus diawali http:// atau https://",
   invalidDate: "Tanggal tidak valid",
   priorityMissing: "Pilih prioritas untuk setiap pilihan",
+  invalidSlot: "Jadwal tidak valid",
 } as const;
 
 const PHONE = /^\+?[0-9 ()-]{6,30}$/;
@@ -62,6 +63,8 @@ function draftShape(q: Question): z.ZodType {
   }
 }
 
+const isSlot = (v: string) => z.iso.datetime({ offset: true }).safeParse(v).success;
+
 /** Every key optional; keys the spec does not know are dropped (zod object strips them). */
 export function buildDraftSchema(spec: FormSpec) {
   const shape: Record<string, z.ZodType> = {};
@@ -100,7 +103,8 @@ function checkSubmit(spec: FormSpec, a: Answers, ctx: z.RefinementCtx) {
       ...(q.options?.map((o) => o.value) ?? []),
       ...(q.allowOther ? [OTHER_VALUE] : []),
     ]);
-    if (q.required && q.type !== "priority_per_choice" && blank(v)) {
+    const waived = q.requiredUnless !== undefined && !blank(a[q.requiredUnless]);
+    if (q.required && !waived && q.type !== "priority_per_choice" && blank(v)) {
       bad(q.id, MESSAGES_ANSWER.required);
       continue;
     }
@@ -109,6 +113,9 @@ function checkSubmit(spec: FormSpec, a: Answers, ctx: z.RefinementCtx) {
         if (isString(v) && v && !z.email().safeParse(v).success) {
           bad(q.id, MESSAGES_ANSWER.invalidEmail);
         }
+        break;
+      case "slot":
+        if (isString(v) && v && !isSlot(v)) bad(q.id, MESSAGES_ANSWER.invalidSlot);
         break;
       case "tel":
         if (isString(v) && v && !PHONE.test(v)) bad(q.id, MESSAGES_ANSWER.invalidPhone);

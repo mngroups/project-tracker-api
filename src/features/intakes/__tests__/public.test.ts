@@ -152,11 +152,11 @@ describe("invite link", () => {
       label: "Budi",
       status: "draft",
       files: [],
-      form_version: "discovery-v1",
+      form_version: "discovery-v2",
       answers: { business_name: "PT Maju", email: "a@b.id" },
     });
     expect(d.templates).toBeUndefined();
-    expect(d.form.id).toBe("discovery-v1");
+    expect(d.form.id).toBe("discovery-v2");
     expect(d.form.steps).toHaveLength(6);
     const qs = d.form.steps.flatMap((s: { questions: { id: string }[] }) => s.questions);
     const svc = qs.find((q: { id: string }) => q.id === "services");
@@ -232,7 +232,7 @@ describe("invite link", () => {
       contactPhone: "08123456789",
       projectTitle: "Website – PT Maju",
       services: ["website"],
-      formVersion: "discovery-v1",
+      formVersion: "discovery-v2",
     });
     expect(stored?.answers).toEqual(FULL.answers);
     expect(stored?.submittedAt).toBeInstanceOf(Date);
@@ -614,6 +614,7 @@ describe("hardening", () => {
     await probe.register(publicIntakeRoutes, { service: {} as PublicIntakeService });
     expect(seen.map((r) => r.url).sort()).toEqual([
       "GET /v1/intake/:token",
+      "GET /v1/intake/:token/slots",
       "POST /v1/intake/:token/files",
       "POST /v1/intake/:token/files/presign",
       "POST /v1/intake/:token/submit",
@@ -621,6 +622,7 @@ describe("hardening", () => {
     ]);
     const expected: Record<string, number> = {
       "GET /v1/intake/:token": 60,
+      "GET /v1/intake/:token/slots": 10,
       "PUT /v1/intake/:token": 60,
       "POST /v1/intake/:token/files/presign": 30,
       "POST /v1/intake/:token/files": 30,
@@ -788,13 +790,13 @@ describe("website-lead-v1 submit", () => {
     expect(await db.select().from(intakes)).toMatchObject([{ status: "draft", answers: {} }]);
   });
 
-  it("validates against discovery-v1 when no form_version is sent", async () => {
+  it("validates against the current form (discovery-v2) when no form_version is sent", async () => {
     const { token } = await publicLink();
     expect((await anon("POST", `/v1/intake/${token}/submit`, { answers: LEAD })).statusCode).toBe(
       422
     );
     expect((await anon("POST", `/v1/intake/${token}/submit`, FULL)).statusCode).toBe(200);
-    expect((await db.select().from(intakes))[0]?.formVersion).toBe("discovery-v1");
+    expect((await db.select().from(intakes))[0]?.formVersion).toBe("discovery-v2");
   });
 
   it("rejects an unknown form_version and an invalid lead", async () => {

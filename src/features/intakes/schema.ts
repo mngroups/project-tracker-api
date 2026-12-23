@@ -1,6 +1,6 @@
 import { presignResponseSchema } from "@mono/auth";
 import { z } from "zod";
-import { INTAKE_KINDS, INTAKE_STATUSES } from "../../db/schema/index.js";
+import { BOOKING_STATUSES, INTAKE_KINDS, INTAKE_STATUSES } from "../../db/schema/index.js";
 import { projectFields } from "../projects/schema.js";
 import { PROJECT_TEMPLATE_IDS } from "../projects/templates.js";
 import { buildDraftSchema, buildSubmitSchema } from "./forms/answers.js";
@@ -105,6 +105,12 @@ export const approveBodySchema = projectFields
 
 // ---- responses ------------------------------------------------------------------------------
 
+export const slotsSchema = z.object({
+  available: z.boolean(),
+  slot_minutes: z.number(),
+  slots: z.array(z.string()),
+});
+
 export const answersSchema = z.record(z.string(), z.unknown());
 
 const optionSchema = z.object({ value: z.string(), label: z.string() });
@@ -120,6 +126,7 @@ export const questionSchema = z.object({
   show_if: z.object({ question: z.string(), values: z.array(z.string()) }).optional(),
   max_length: z.number().optional(),
   priority_of: z.string().optional(),
+  required_unless: z.string().optional(),
 });
 export const formSpecSchema = z.object({
   id: z.string(),
@@ -170,6 +177,9 @@ export const intakeSummarySchema = z.object({
   submitted_at: timestamp.nullable(),
   created_at: timestamp,
   project_id: z.string().nullable(),
+  meeting_start: timestamp.nullable(),
+  meeting_end: timestamp.nullable(),
+  booking_status: z.enum(BOOKING_STATUSES).nullable(),
 });
 
 export const intakeListSchema = z.object({

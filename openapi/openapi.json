@@ -674,6 +674,22 @@
                               "project_id": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "meeting_start": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "meeting_end": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "booking_status": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "booked",
+                                  "failed"
+                                ]
                               }
                             },
                             "required": [
@@ -689,7 +705,10 @@
                               "files_count",
                               "submitted_at",
                               "created_at",
-                              "project_id"
+                              "project_id",
+                              "meeting_start",
+                              "meeting_end",
+                              "booking_status"
                             ],
                             "additionalProperties": false
                           }
@@ -837,6 +856,22 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "meeting_start": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meeting_end": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "booking_status": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "booked",
+                            "failed"
+                          ]
+                        },
                         "contact_phone": {
                           "type": "string"
                         },
@@ -894,7 +929,8 @@
                                             "multi",
                                             "checklist_assets",
                                             "date_or_flexible",
-                                            "priority_per_choice"
+                                            "priority_per_choice",
+                                            "slot"
                                           ]
                                         },
                                         "required": {
@@ -951,6 +987,9 @@
                                           "type": "number"
                                         },
                                         "priority_of": {
+                                          "type": "string"
+                                        },
+                                        "required_unless": {
                                           "type": "string"
                                         }
                                       },
@@ -1051,6 +1090,9 @@
                         "submitted_at",
                         "created_at",
                         "project_id",
+                        "meeting_start",
+                        "meeting_end",
+                        "booking_status",
                         "contact_phone",
                         "form_version",
                         "form",
@@ -1771,6 +1813,361 @@
                       "enum": [
                         null
                       ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calendar": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "connected": {
+                          "type": "boolean"
+                        },
+                        "google_email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "last_error": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "work_days": {
+                              "minItems": 1,
+                              "maxItems": 7,
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 7
+                              }
+                            },
+                            "work_start": {
+                              "type": "string"
+                            },
+                            "work_end": {
+                              "type": "string"
+                            },
+                            "slot_minutes": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "min_notice_hours": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "horizon_days": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "work_days",
+                            "work_start",
+                            "work_end",
+                            "slot_minutes",
+                            "min_notice_hours",
+                            "horizon_days"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "connected",
+                        "google_email",
+                        "last_error",
+                        "settings"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calendar/connect": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/calendar/settings": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "work_days": {
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    }
+                  },
+                  "work_start": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "work_end": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "slot_minutes": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "min_notice_hours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 168
+                  },
+                  "horizon_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60
+                  }
+                },
+                "required": [
+                  "work_days",
+                  "work_start",
+                  "work_end",
+                  "slot_minutes",
+                  "min_notice_hours",
+                  "horizon_days"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "work_days": {
+                          "minItems": 1,
+                          "maxItems": 7,
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 7
+                          }
+                        },
+                        "work_start": {
+                          "type": "string"
+                        },
+                        "work_end": {
+                          "type": "string"
+                        },
+                        "slot_minutes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "min_notice_hours": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "horizon_days": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "work_days",
+                        "work_start",
+                        "work_end",
+                        "slot_minutes",
+                        "min_notice_hours",
+                        "horizon_days"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

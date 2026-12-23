@@ -40,6 +40,10 @@ import { billingRoutes } from "./features/billing/routes.js";
 import type { LetterheadLayout } from "./features/billing/schema.js";
 import { createBillingService } from "./features/billing/service.js";
 import { createBillingTriggers } from "./features/billing/triggers.js";
+import { createBooking } from "./features/calendar/booking.js";
+import { createCalendarRepository } from "./features/calendar/repository.js";
+import { calendarRoutes } from "./features/calendar/routes.js";
+import { createCalendarService, type GoogleCalendarClient } from "./features/calendar/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
 import { createLetterheadRepository } from "./features/documents/letterhead-repository.js";
 import { fetchLogo } from "./features/documents/logo.js";
@@ -98,6 +102,7 @@ import { createUpdatesService } from "./features/updates/service.js";
 import { type AuthDirectory, createAuthDirectory } from "./integrations/auth-directory.js";
 import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
 import { createEmailTransport, type EmailTransport } from "./integrations/email/transport.js";
+import { createGoogleCalendar } from "./integrations/google/calendar.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -121,6 +126,8 @@ export type BuildAppOptions = {
   logStream?: { write(msg: string): void };
   /** Sends email; default from env (Resend, or the log when no key is set). Tests inject a fake. */
   emailTransport?: EmailTransport;
+  /** Google Calendar client; default from env when all four Google variables are set. Tests inject a fake. */
+  googleCalendar?: GoogleCalendarClient;
 };
 
 function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
@@ -276,11 +283,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       clientSecret: env.AUTH_SERVICE_CLIENT_SECRET ?? env.AUTH_CLIENT_SECRET,
       adminBaseUrl: env.AUTH_ADMIN_BASE_URL,
     });
+  const appUrlForLinks = env.APP_URL ?? env.CORS_ORIGINS[0] ?? "";
   // Declared before the dispatcher it flushes through: called only once requests arrive.
   const staffEmail = createStaffNotifier({
     db: opts.db,
     directory,
-    appUrl: env.APP_URL ?? env.CORS_ORIGINS[0] ?? "",
+    appUrl: appUrlForLinks,
     log: app.log,
     flush: (ids) => flushEmail(ids),
   });
@@ -293,15 +301,47 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   );
   const presignerFor =
     opts.presignerFor ?? ((keyPrefix: string) => presignerFromEnv(env, keyPrefix));
+  const googleCalendar =
+    opts.googleCalendar ??
+    (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_OAUTH_REDIRECT_URI
+      ? createGoogleCalendar({
+          clientId: env.GOOGLE_CLIENT_ID,
+          clientSecret: env.GOOGLE_CLIENT_SECRET,
+          redirectUri: env.GOOGLE_OAUTH_REDIRECT_URI,
+        })
+      : undefined);
+  const calendarTokenKey = env.CALENDAR_TOKEN_KEY
+    ? Buffer.from(env.CALENDAR_TOKEN_KEY, "base64")
+    : undefined;
+  const calendarRepo = createCalendarRepository(opts.db);
+  const booking =
+    googleCalendar && calendarTokenKey
+      ? createBooking({
+          calendar: calendarRepo,
+          intakes: intakesRepo,
+          google: googleCalendar,
+          tokenKey: calendarTokenKey,
+          appUrl: appUrlForLinks,
+        })
+      : undefined;
   await app.register(publicIntakeRoutes, {
     service: createPublicIntakeService(
       intakesRepo,
       presignerFor,
       { maxBytes: env.UPLOAD_MAX_BYTES, allowedTypes: env.UPLOAD_ALLOWED_TYPES },
-      staffEmail.intakeSubmitted
+      staffEmail.intakeSubmitted,
+      booking
     ),
   });
   await app.register(intakeRoutes, { service: intakesService });
+  await app.register(calendarRoutes, {
+    service: createCalendarService({
+      repo: calendarRepo,
+      ...(googleCalendar &&
+        calendarTokenKey && { google: googleCalendar, tokenKey: calendarTokenKey }),
+    }),
+    appUrl: appUrlForLinks,
+  });
   const milestonesRepo = createMilestonesRepository(opts.db);
   const tasksRepo = createTasksRepository(opts.db);
   const uatRepo = createUatRepository(opts.db);

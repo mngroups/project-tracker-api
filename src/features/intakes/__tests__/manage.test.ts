@@ -249,7 +249,7 @@ describe("list and detail", () => {
     expect(d).toMatchObject({
       status: "submitted",
       company_name: "PT Maju",
-      form_version: "discovery-v1",
+      form_version: "discovery-v2",
       services: ["website"],
       suggested_template_id: "website",
       answers: FULL.answers,

@@ -15,6 +15,7 @@ import { projects } from "./projects.js";
 
 export const INTAKE_KINDS = ["public", "invite", "website"] as const;
 export const INTAKE_STATUSES = ["draft", "submitted", "approved", "rejected"] as const;
+export const BOOKING_STATUSES = ["booked", "failed"] as const;
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const orgId = () => uuid("org_id").notNull();
@@ -76,6 +77,11 @@ export const intakes = pgTable(
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
     submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    /** Discovery session booked into the org's Google Calendar at submit time. */
+    meetingStart: timestamp("meeting_start", { withTimezone: true }),
+    meetingEnd: timestamp("meeting_end", { withTimezone: true }),
+    calendarEventId: text("calendar_event_id"),
+    bookingStatus: text("booking_status", { enum: BOOKING_STATUSES }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
@@ -86,6 +92,14 @@ export const intakes = pgTable(
     check("intakes_status_check", sql`${t.status} in (${quoted(INTAKE_STATUSES)})`),
     index("intakes_org_status_idx").on(t.orgId, t.status),
     index("intakes_link_idx").on(t.linkId),
+    check(
+      "intakes_booking_status_check",
+      sql`${t.bookingStatus} is null or ${t.bookingStatus} in (${quoted(BOOKING_STATUSES)})`
+    ),
+    // Two prospects cannot hold the same slot: the loser's submit hits this index.
+    uniqueIndex("intakes_org_meeting_start_idx")
+      .on(t.orgId, t.meetingStart)
+      .where(sql`${t.status} = 'submitted' and ${t.meetingStart} is not null`),
   ]
 );
 

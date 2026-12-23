@@ -48,6 +48,8 @@ export type EmailData =
       source: "website" | "public" | "invite";
       /** YYYY-MM-DD (Jakarta). */
       submittedOn: string;
+      /** The discovery slot line, when the prospect picked one. */
+      meetingLine?: string;
       href: string;
     }
   | {
@@ -383,6 +385,7 @@ function intakeParts(d: Extract<EmailData, { kind: "intake_submitted" }>): Part[
       badge: { text: "Baru masuk", tone: "info" },
       details: rows(d.companyName ? [["Perusahaan", d.companyName], ...details] : details),
     }),
+    ...(d.meetingLine ? [para(d.meetingLine)] : []),
     para("Tinjau kebutuhannya, lalu setujui menjadi project atau tolak."),
     button("Lihat calon project", d.href),
   ];
