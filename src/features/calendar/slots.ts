@@ -1,11 +1,11 @@
 // Pure slot math for discovery booking. WIB is a fixed +07:00 (no DST), so we
 // shift epoch ms by +7h and read the UTC getters as WIB wall-clock fields.
 
+export type DayHours = { day: number; start: string; end: string };
+
 export type CalendarSettings = {
-  /** ISO weekdays, Monday=1 … Sunday=7. */
-  workDays: number[];
-  workStart: string;
-  workEnd: string;
+  /** Working window per ISO weekday (Monday=1 … Sunday=7); a day without an entry is off. */
+  dayHours: DayHours[];
   slotMinutes: number;
   minNoticeHours: number;
   horizonDays: number;
@@ -59,8 +59,9 @@ export function computeSlots(input: {
   taken: Date[];
 }): Date[] {
   const { now, settings, busy, taken } = input;
-  const startMin = parseMinutes(settings.workStart);
-  const endMin = parseMinutes(settings.workEnd);
+  const windows = new Map(
+    settings.dayHours.map((h) => [h.day, [parseMinutes(h.start), parseMinutes(h.end)] as const])
+  );
   const step = settings.slotMinutes;
   const earliest = now.getTime() + settings.minNoticeHours * 3_600_000;
   const takenSet = new Set(taken.map((t) => t.getTime()));
@@ -71,7 +72,9 @@ export function computeSlots(input: {
   for (let i = 0; i <= settings.horizonDays; i++) {
     const dayStart = today + i * DAY_MS;
     const isoDow = wibShift(new Date(dayStart)).getUTCDay() || 7;
-    if (!settings.workDays.includes(isoDow)) continue;
+    const window = windows.get(isoDow);
+    if (!window) continue;
+    const [startMin, endMin] = window;
     for (let m = startMin; m + step <= endMin; m += step) {
       const start = dayStart + m * MIN_MS;
       const end = start + slotMs;

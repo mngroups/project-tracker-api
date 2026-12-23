@@ -14,7 +14,7 @@ import {
 import { leads } from "./leads.js";
 import { projects } from "./projects.js";
 
-export const INTAKE_KINDS = ["public", "invite", "website"] as const;
+export const INTAKE_KINDS = ["public", "invite", "website", "booking"] as const;
 export const INTAKE_STATUSES = ["draft", "submitted", "approved", "rejected"] as const;
 export const BOOKING_STATUSES = ["booked", "failed"] as const;
 
@@ -49,6 +49,10 @@ export const intakeLinks = pgTable(
     uniqueIndex("intake_links_one_website_idx")
       .on(t.orgId)
       .where(sql`${t.kind} = 'website' and ${t.revokedAt} is null`),
+    // And one live booking link (Omza/Shopify discovery booking).
+    uniqueIndex("intake_links_one_booking_idx")
+      .on(t.orgId)
+      .where(sql`${t.kind} = 'booking' and ${t.revokedAt} is null`),
     index("intake_links_org_created_idx").on(t.orgId, t.createdAt.desc()),
     index("intake_links_lead_idx").on(t.leadId),
   ]

@@ -14,7 +14,13 @@ import {
 } from "../../../__tests__/helpers.js";
 import { buildApp, type Presigner } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
-import { calendarConnections, emailOutbox, intakes } from "../../../db/schema/index.js";
+import {
+  calendarConnections,
+  emailOutbox,
+  intakes,
+  leadActivities,
+  leads,
+} from "../../../db/schema/index.js";
 import { GoogleCalendarError } from "../../../integrations/google/calendar.js";
 import { encryptToken } from "../../../integrations/google/crypto.js";
 import type { GoogleCalendarClient } from "../../calendar/service.js";
@@ -107,7 +113,7 @@ const anon = (method: "GET" | "POST", url: string, payload?: object) =>
 const manage = (method: "GET" | "POST", url: string, payload?: object) =>
   app.inject({ method, url, headers: bearer(pm), payload });
 
-async function link(kind: "public" | "website" = "public"): Promise<string> {
+async function link(kind: "public" | "website" | "booking" = "public"): Promise<string> {
   return (await manage("POST", "/v1/intake-links", { kind })).json().data.token;
 }
 const lineOf = (m?: { data: unknown }) =>
@@ -506,5 +512,197 @@ describe("takenSlots and phone matching", () => {
       expect(res.statusCode, wa).toBe(409);
       expect(res.json().message).toMatch(/^Anda sudah punya jadwal discovery pada/);
     }
+  });
+});
+
+describe("booking link", () => {
+  const bookingAnswers = (over: Record<string, unknown> = {}) => ({
+    contact_name: "Dewi",
+    business_name: "Toko Dewi",
+    whatsapp: "081355500011",
+    email: "dewi@toko.id",
+    platform: "omza",
+    how_found: "instagram",
+    meeting_media: "google_meet",
+    ...over,
+  });
+  const submitBooking = (token: string, answers: object) => submit(token, answers, "booking-v1");
+
+  it("rotates like the others and reports its own status", async () => {
+    await boot();
+    const first = await manage("POST", "/v1/intake-links", { kind: "booking" });
+    expect(first.json().data).toMatchObject({ kind: "booking", intake_id: null });
+    const second = await manage("POST", "/v1/intake-links", { kind: "booking" });
+    expect((await anon("GET", `/v1/intake/${first.json().data.token}`)).statusCode).toBe(410);
+    const list = (await manage("GET", "/v1/intake-links")).json().data;
+    expect(list.booking).toMatchObject({ id: second.json().data.id, active: true });
+    expect(list.public.active).toBe(false);
+  });
+
+  it("serves the booking-v1 spec with empty answers", async () => {
+    await boot();
+    const res = await anon("GET", `/v1/intake/${await link("booking")}`);
+    expect(res.statusCode).toBe(200);
+    const d = res.json().data;
+    expect(d).toMatchObject({
+      kind: "booking",
+      form_version: "booking-v1",
+      answers: {},
+      status: null,
+      files: [],
+    });
+    expect(d.form).toMatchObject({
+      id: "booking-v1",
+      title: "Booking discovery Omza / Shopify",
+      estimated_minutes: 2,
+    });
+    expect(d.form.steps.map((x: { title: string }) => x.title)).toEqual(["Data kamu", "Jadwal"]);
+    const q = d.form.steps.flatMap((x: { questions: { id: string }[] }) => x.questions);
+    expect(q.map((x: { id: string }) => x.id)).toEqual([
+      "contact_name",
+      "business_name",
+      "whatsapp",
+      "email",
+      "platform",
+      "how_found",
+      "meeting_slot",
+      "meeting_days",
+      "meeting_times",
+      "meeting_media",
+    ]);
+  });
+
+  it("without a connected calendar takes day/time preferences and keeps the lead before discovery", async () => {
+    await boot({ connected: false });
+    const token = await link("booking");
+    expect((await slotsOf(token)).available).toBe(false);
+    const res = await submitBooking(
+      token,
+      bookingAnswers({ meeting_days: ["senin"], meeting_times: ["pagi"] })
+    );
+    expect(res.statusCode).toBe(200);
+    const [row] = await db.select().from(intakes);
+    expect(row?.meetingStart).toBeNull();
+    const [lead] = await db.select().from(leads);
+    expect(lead?.stage).toBe("new");
+    const notes = (await db.select().from(leadActivities)).map((a) => a.body);
+    expect(notes).toContain("Booking discovery lewat link booking (jadwal belum dipilih)");
+    // Without a slot the preferences are required.
+    expect(
+      (await submitBooking(token, bookingAnswers({ email: "x@y.id", whatsapp: "0811" }))).statusCode
+    ).toBe(422);
+  });
+
+  it("lists free slots", async () => {
+    await boot();
+    const d = await slotsOf(await link("booking"));
+    expect(d.available).toBe(true);
+    expect(d.slots.length).toBeGreaterThan(10);
+  });
+
+  it("refuses drafts and file uploads with 409", async () => {
+    await boot();
+    const token = await link("booking");
+    const copy = "Tautan ini hanya untuk booking discovery";
+    const draft = await app.inject({
+      method: "PUT",
+      url: `/v1/intake/${token}`,
+      payload: { answers: {} },
+      headers: { "x-forwarded-for": "10.7.7.1" },
+    });
+    expect(draft.statusCode).toBe(409);
+    expect(draft.json().message).toBe(copy);
+    const presign = await anon("POST", `/v1/intake/${token}/files/presign`, {
+      filename: "a.png",
+      content_type: "image/png",
+      size: 10,
+    });
+    expect(presign.statusCode).toBe(409);
+    expect(presign.json().message).toBe(copy);
+    const commit = await anon("POST", `/v1/intake/${token}/files`, {
+      upload_uuid: "u",
+      s3_key: "k",
+      file_name: "a.png",
+    });
+    expect(commit.statusCode).toBe(409);
+  });
+
+  it("books: creates a lead in discovery_scheduled with platform and source", async () => {
+    await boot();
+    const token = await link("booking");
+    const [slot] = (await slotsOf(token)).slots as string[];
+    const res = await submitBooking(token, bookingAnswers({ meeting_slot: slot }));
+    expect(res.statusCode).toBe(200);
+    const [row] = await db.select().from(intakes);
+    expect(row).toMatchObject({
+      formVersion: "booking-v1",
+      contactName: "Dewi",
+      companyName: "Toko Dewi",
+      contactEmail: "dewi@toko.id",
+      contactPhone: "081355500011",
+      bookingStatus: "booked",
+    });
+    const [lead] = await db.select().from(leads);
+    expect(lead).toMatchObject({
+      id: row?.leadId,
+      stage: "discovery_scheduled",
+      platform: "omza",
+      source: "instagram",
+      name: "Dewi",
+    });
+    const notes = (await db.select().from(leadActivities)).map((a) => a.body);
+    expect(notes).toContain("Booking discovery lewat link booking");
+    expect(notes).not.toContain("Mengisi formulir discovery");
+    expect(events[0]).toMatchObject({ attendeeEmail: "dewi@toko.id", meet: true });
+  });
+
+  it("links to the open lead of the same contact instead of creating another", async () => {
+    await boot();
+    const token = await link("booking");
+    const slots = (await slotsOf(token)).slots as string[];
+    const [existing] = await db
+      .insert(leads)
+      .values({
+        orgId: ORG_A,
+        name: "Dewi",
+        whatsapp: "081355500011",
+        email: "dewi@toko.id",
+        source: "referral",
+        createdBy: "pm-1",
+      })
+      .returning();
+    await submitBooking(token, bookingAnswers({ meeting_slot: slots[0] }));
+    const all = await db.select().from(leads);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ id: existing?.id, stage: "discovery_scheduled" });
+  });
+
+  it("rejects a missing slot, a missing platform and the other forms", async () => {
+    await boot();
+    const token = await link("booking");
+    const [slot] = (await slotsOf(token)).slots as string[];
+    expect((await submitBooking(token, bookingAnswers())).statusCode).toBe(422);
+    expect(
+      (await submitBooking(token, bookingAnswers({ meeting_slot: slot, platform: "" }))).statusCode
+    ).toBe(422);
+    expect(
+      (await submit(token, person(5, { meeting_slot: slot }), "discovery-v2")).statusCode
+    ).toBe(409);
+    const pub = await link();
+    expect((await submitBooking(pub, bookingAnswers({ meeting_slot: slot }))).statusCode).toBe(409);
+  });
+
+  it("is kept out of the Calon project list but reachable by id", async () => {
+    await boot();
+    const token = await link("booking");
+    const [slot] = (await slotsOf(token)).slots as string[];
+    await submitBooking(token, bookingAnswers({ meeting_slot: slot }));
+    const [row] = await db.select().from(intakes);
+    const list = (await manage("GET", "/v1/intakes")).json().data;
+    expect(list.items).toEqual([]);
+    expect(list.counts.submitted).toBe(0);
+    const one = await manage("GET", `/v1/intakes/${row?.id}`);
+    expect(one.statusCode).toBe(200);
+    expect(one.json().data.form_version).toBe("booking-v1");
   });
 });

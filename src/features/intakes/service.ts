@@ -38,6 +38,13 @@ export const MESSAGES_MANAGE = {
   codeConflict: "Gagal membuat kode project karena bentrok dengan project lain. Coba lagi.",
   publicLinkConflict: "Link umum sedang diperbarui, coba lagi",
   websiteLinkConflict: "Link website sedang diperbarui, coba lagi",
+  bookingLinkConflict: "Link booking sedang diperbarui, coba lagi",
+} as const;
+
+const LINK_CONFLICT = {
+  public: MESSAGES_MANAGE.publicLinkConflict,
+  website: MESSAGES_MANAGE.websiteLinkConflict,
+  booking: MESSAGES_MANAGE.bookingLinkConflict,
 } as const;
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -187,14 +194,16 @@ export function createIntakesService(
     },
 
     async links(caller: Caller): Promise<LinkList> {
-      const [pub, site, invites] = await Promise.all([
+      const [pub, site, book, invites] = await Promise.all([
         repo.activeLink(caller.orgId, "public"),
         repo.activeLink(caller.orgId, "website"),
+        repo.activeLink(caller.orgId, "booking"),
         repo.listLinks(caller.orgId),
       ]);
       return {
         public: linkStatus(pub),
         website: linkStatus(site),
+        booking: linkStatus(book),
         invites: invites.map(({ link, intake }) => ({
           id: link.id,
           label: link.label,
@@ -222,12 +231,7 @@ export function createIntakesService(
           return { id: link.id, kind: body.kind, token, intake_id: null };
         } catch (err) {
           if (isUniqueViolation(err)) {
-            throw new AppError(
-              409,
-              body.kind === "public"
-                ? MESSAGES_MANAGE.publicLinkConflict
-                : MESSAGES_MANAGE.websiteLinkConflict
-            );
+            throw new AppError(409, LINK_CONFLICT[body.kind]);
           }
           throw err;
         }

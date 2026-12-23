@@ -72,6 +72,7 @@ export const listQuerySchema = z.object({ status: z.enum(INTAKE_STATUSES).option
 export const createLinkBodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("public") }),
   z.object({ kind: z.literal("website") }),
+  z.object({ kind: z.literal("booking") }),
   z.object({
     kind: z.literal("invite"),
     label: required(150),
@@ -218,6 +219,7 @@ const linkStatusSchema = z.object({
 export const linkListSchema = z.object({
   public: linkStatusSchema,
   website: linkStatusSchema,
+  booking: linkStatusSchema,
   invites: z.array(
     z.object({
       id: z.string(),

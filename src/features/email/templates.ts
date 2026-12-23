@@ -45,7 +45,7 @@ export type EmailData =
       contactPhone: string;
       projectTitle: string;
       /** Which link it came through. */
-      source: "website" | "public" | "invite";
+      source: "website" | "public" | "invite" | "booking";
       /** YYYY-MM-DD (Jakarta). */
       submittedOn: string;
       /** The discovery slot line, when the prospect picked one. */
@@ -363,10 +363,11 @@ function weeklyPreview(d: Extract<EmailData, { kind: "weekly_summary" }>): strin
   return `Progress ${progressText(d.summary)} · ${d.summary.tasks_done} task selesai minggu ini`;
 }
 
-const SOURCE_LABEL: Record<"website" | "public" | "invite", string> = {
+const SOURCE_LABEL: Record<"website" | "public" | "invite" | "booking", string> = {
   website: "Formulir website",
   public: "Tautan umum",
   invite: "Undangan",
+  booking: "Link booking",
 };
 
 function intakeParts(d: Extract<EmailData, { kind: "intake_submitted" }>): Part[] {

@@ -655,7 +655,8 @@
                                 "enum": [
                                   "public",
                                   "invite",
-                                  "website"
+                                  "website",
+                                  "booking"
                                 ]
                               },
                               "link_label": {
@@ -841,7 +842,8 @@
                           "enum": [
                             "public",
                             "invite",
-                            "website"
+                            "website",
+                            "booking"
                           ]
                         },
                         "link_label": {
@@ -1549,6 +1551,28 @@
                           ],
                           "additionalProperties": false
                         },
+                        "booking": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "active": {
+                              "type": "boolean"
+                            },
+                            "created_at": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "active",
+                            "created_at"
+                          ],
+                          "additionalProperties": false
+                        },
                         "invites": {
                           "type": "array",
                           "items": {
@@ -1609,6 +1633,7 @@
                       "required": [
                         "public",
                         "website",
+                        "booking",
                         "invites"
                       ],
                       "additionalProperties": false
@@ -1655,6 +1680,20 @@
                         "type": "string",
                         "enum": [
                           "website"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "booking"
                         ]
                       }
                     },
@@ -1744,7 +1783,8 @@
                           "enum": [
                             "public",
                             "invite",
-                            "website"
+                            "website",
+                            "booking"
                           ]
                         },
                         "token": {
@@ -3650,6 +3690,31 @@
                             "work_end": {
                               "type": "string"
                             },
+                            "day_hours": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 7
+                                  },
+                                  "start": {
+                                    "type": "string"
+                                  },
+                                  "end": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "start",
+                                  "end"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "slot_minutes": {
                               "type": "integer",
                               "minimum": -9007199254740991,
@@ -3670,6 +3735,7 @@
                             "work_days",
                             "work_start",
                             "work_end",
+                            "day_hours",
                             "slot_minutes",
                             "min_notice_hours",
                             "horizon_days"
@@ -3829,6 +3895,34 @@
                     "type": "string",
                     "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
                   },
+                  "day_hours": {
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 7
+                        },
+                        "start": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        },
+                        "end": {
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        }
+                      },
+                      "required": [
+                        "day",
+                        "start",
+                        "end"
+                      ]
+                    }
+                  },
                   "slot_minutes": {
                     "type": "integer",
                     "minimum": -9007199254740991,
@@ -3846,9 +3940,6 @@
                   }
                 },
                 "required": [
-                  "work_days",
-                  "work_start",
-                  "work_end",
                   "slot_minutes",
                   "min_notice_hours",
                   "horizon_days"
@@ -3901,6 +3992,31 @@
                         "work_end": {
                           "type": "string"
                         },
+                        "day_hours": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "day": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 7
+                              },
+                              "start": {
+                                "type": "string"
+                              },
+                              "end": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "day",
+                              "start",
+                              "end"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "slot_minutes": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -3921,6 +4037,7 @@
                         "work_days",
                         "work_start",
                         "work_end",
+                        "day_hours",
                         "slot_minutes",
                         "min_notice_hours",
                         "horizon_days"

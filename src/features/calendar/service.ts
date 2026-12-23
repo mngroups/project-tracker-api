@@ -5,7 +5,7 @@ import type { createGoogleCalendar } from "../../integrations/google/calendar.js
 import { encryptToken, signState, verifyState } from "../../integrations/google/crypto.js";
 import type { CalendarRepository } from "./repository.js";
 import type { CalendarStatus, SettingsBody, SettingsOut } from "./schema.js";
-import type { CalendarSettings } from "./slots.js";
+import type { CalendarSettings, DayHours } from "./slots.js";
 
 export type GoogleCalendarClient = ReturnType<typeof createGoogleCalendar>;
 
@@ -26,28 +26,29 @@ export type CallbackResult =
 
 export const STATE_TTL_MS = 10 * 60_000;
 
+const sameHours = (days: number[], start: string, end: string): DayHours[] =>
+  [...days].sort((a, b) => a - b).map((day) => ({ day, start, end }));
+
 export const DEFAULT_SETTINGS: CalendarSettings = {
-  workDays: [1, 2, 3, 4, 5, 6],
-  workStart: "09:00",
-  workEnd: "17:00",
+  dayHours: sameHours([1, 2, 3, 4, 5, 6], "09:00", "17:00"),
   slotMinutes: 60,
   minNoticeHours: 24,
   horizonDays: 14,
 };
 
 export const settingsOf = (row: CalendarConnectionRow): CalendarSettings => ({
-  workDays: row.workDays,
-  workStart: row.workStart,
-  workEnd: row.workEnd,
+  dayHours: row.dayHours ?? sameHours(row.workDays, row.workStart, row.workEnd),
   slotMinutes: row.slotMinutes,
   minNoticeHours: row.minNoticeHours,
   horizonDays: row.horizonDays,
 });
 
+/** The old single-window fields stay for compatibility: the earliest start and latest end. */
 const out = (s: CalendarSettings): SettingsOut => ({
-  work_days: s.workDays,
-  work_start: s.workStart,
-  work_end: s.workEnd,
+  work_days: s.dayHours.map((h) => h.day),
+  work_start: s.dayHours.reduce((m, h) => (h.start < m ? h.start : m), "23:59"),
+  work_end: s.dayHours.reduce((m, h) => (h.end > m ? h.end : m), "00:00"),
+  day_hours: s.dayHours,
   slot_minutes: s.slotMinutes,
   min_notice_hours: s.minNoticeHours,
   horizon_days: s.horizonDays,
@@ -125,10 +126,15 @@ export function createCalendarService({
     },
 
     async updateSettings(caller: Caller, body: SettingsBody): Promise<SettingsOut> {
+      const dayHours = body.day_hours
+        ? [...body.day_hours].sort((a, b) => a.day - b.day)
+        : sameHours(body.work_days ?? [], body.work_start ?? "", body.work_end ?? "");
+      const legacy = out({ ...DEFAULT_SETTINGS, dayHours });
       const values = {
-        workDays: [...body.work_days].sort((a, b) => a - b),
-        workStart: body.work_start,
-        workEnd: body.work_end,
+        dayHours,
+        workDays: legacy.work_days,
+        workStart: legacy.work_start,
+        workEnd: legacy.work_end,
         slotMinutes: body.slot_minutes,
         minNoticeHours: body.min_notice_hours,
         horizonDays: body.horizon_days,

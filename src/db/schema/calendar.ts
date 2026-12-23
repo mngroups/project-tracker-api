@@ -1,7 +1,18 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  check,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 
 export const SLOT_MINUTES = [30, 45, 60, 90] as const;
+
+export type DayHours = { day: number; start: string; end: string };
 
 /** The org's connected Google Calendar (one per org) and the working hours bookings may use. */
 export const calendarConnections = pgTable(
@@ -15,6 +26,8 @@ export const calendarConnections = pgTable(
     calendarId: text("calendar_id").notNull().default("primary"),
     /** ISO weekdays, Monday=1 … Sunday=7. */
     workDays: integer("work_days").array().notNull().default(sql`'{1,2,3,4,5,6}'::int[]`),
+    /** Per-weekday hours; null on old rows (then work_days/work_start/work_end apply). */
+    dayHours: jsonb("day_hours").$type<DayHours[]>(),
     workStart: varchar("work_start", { length: 5 }).notNull().default("09:00"),
     workEnd: varchar("work_end", { length: 5 }).notNull().default("17:00"),
     slotMinutes: integer("slot_minutes").notNull().default(60),

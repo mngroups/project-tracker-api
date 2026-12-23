@@ -140,6 +140,15 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
           await repo.linkIntake(orgId, intakeId, lead.id);
         }
         if (!lead) return;
+        if (intake.formVersion === "booking-v1") {
+          // A booking is not a discovery: the slot (if any) moves the lead via onBooked, and
+          // without one Marketing schedules it by hand from the day/time preferences.
+          const body = intake.meetingStart
+            ? "Booking discovery lewat link booking"
+            : "Booking discovery lewat link booking (jadwal belum dipilih)";
+          await note(repo, orgId, lead.id, body, lead.stage);
+          return;
+        }
         await note(repo, orgId, lead.id, "Mengisi formulir discovery", lead.stage);
         // With a booking, the booking hook sets "dijadwalkan" instead.
         await advance(repo, lead, intake.meetingStart ? [] : BEFORE_DISCOVERY, "discovery_done");
