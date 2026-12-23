@@ -1,0 +1,92 @@
+// Pure slot math for discovery booking. WIB is a fixed +07:00 (no DST), so we
+// shift epoch ms by +7h and read the UTC getters as WIB wall-clock fields.
+
+export type CalendarSettings = {
+  /** ISO weekdays, Monday=1 … Sunday=7. */
+  workDays: number[];
+  workStart: string;
+  workEnd: string;
+  slotMinutes: number;
+  minNoticeHours: number;
+  horizonDays: number;
+};
+
+const WIB_OFFSET_MS = 7 * 3_600_000;
+const DAY_MS = 86_400_000;
+const MIN_MS = 60_000;
+
+const DAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const MONTHS = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
+const wibShift = (d: Date) => new Date(d.getTime() + WIB_OFFSET_MS);
+
+/** Epoch ms of 00:00 WIB of the WIB date containing `d`. */
+function wibMidnightMs(d: Date): number {
+  const shifted = d.getTime() + WIB_OFFSET_MS;
+  return Math.floor(shifted / DAY_MS) * DAY_MS - WIB_OFFSET_MS;
+}
+
+function parseMinutes(hhmm: string): number {
+  const [h = "0", m = "0"] = hhmm.split(":");
+  return Number(h) * 60 + Number(m);
+}
+
+export function slotWindow(
+  now: Date,
+  settings: CalendarSettings
+): { timeMin: Date; timeMax: Date } {
+  const lastDayStart = wibMidnightMs(now) + settings.horizonDays * DAY_MS;
+  return { timeMin: now, timeMax: new Date(lastDayStart + DAY_MS) };
+}
+
+export function computeSlots(input: {
+  now: Date;
+  settings: CalendarSettings;
+  busy: { start: Date; end: Date }[];
+  taken: Date[];
+}): Date[] {
+  const { now, settings, busy, taken } = input;
+  const startMin = parseMinutes(settings.workStart);
+  const endMin = parseMinutes(settings.workEnd);
+  const step = settings.slotMinutes;
+  const earliest = now.getTime() + settings.minNoticeHours * 3_600_000;
+  const takenSet = new Set(taken.map((t) => t.getTime()));
+  const slotMs = step * MIN_MS;
+  const today = wibMidnightMs(now);
+  const out: Date[] = [];
+
+  for (let i = 0; i <= settings.horizonDays; i++) {
+    const dayStart = today + i * DAY_MS;
+    const isoDow = wibShift(new Date(dayStart)).getUTCDay() || 7;
+    if (!settings.workDays.includes(isoDow)) continue;
+    for (let m = startMin; m + step <= endMin; m += step) {
+      const start = dayStart + m * MIN_MS;
+      const end = start + slotMs;
+      if (start < earliest) continue;
+      if (takenSet.has(start)) continue;
+      if (busy.some((b) => b.start.getTime() < end && b.end.getTime() > start)) continue;
+      out.push(new Date(start));
+    }
+  }
+  return out;
+}
+
+export function formatWib(d: Date): string {
+  const s = wibShift(d);
+  const hh = String(s.getUTCHours()).padStart(2, "0");
+  const mm = String(s.getUTCMinutes()).padStart(2, "0");
+  return `${DAYS[s.getUTCDay()]}, ${s.getUTCDate()} ${MONTHS[s.getUTCMonth()]} ${s.getUTCFullYear()} ${hh}.${mm} WIB`;
+}
