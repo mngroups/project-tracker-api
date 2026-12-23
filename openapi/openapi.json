@@ -1987,6 +1987,9 @@
                                   "referral",
                                   "event",
                                   "whatsapp",
+                                  "threads",
+                                  "tiktok",
+                                  "komunitas",
                                   "lainnya"
                                 ]
                               },
@@ -2104,6 +2107,9 @@
                       "referral",
                       "event",
                       "whatsapp",
+                      "threads",
+                      "tiktok",
+                      "komunitas",
                       "lainnya"
                     ]
                   },
@@ -2190,6 +2196,9 @@
                             "referral",
                             "event",
                             "whatsapp",
+                            "threads",
+                            "tiktok",
+                            "komunitas",
                             "lainnya"
                           ]
                         },
@@ -2453,6 +2462,9 @@
                             "referral",
                             "event",
                             "whatsapp",
+                            "threads",
+                            "tiktok",
+                            "komunitas",
                             "lainnya"
                           ]
                         },
@@ -2692,6 +2704,9 @@
                       "referral",
                       "event",
                       "whatsapp",
+                      "threads",
+                      "tiktok",
+                      "komunitas",
                       "lainnya"
                     ]
                   },
@@ -2807,6 +2822,9 @@
                             "referral",
                             "event",
                             "whatsapp",
+                            "threads",
+                            "tiktok",
+                            "komunitas",
                             "lainnya"
                           ]
                         },
@@ -3070,6 +3088,9 @@
                             "referral",
                             "event",
                             "whatsapp",
+                            "threads",
+                            "tiktok",
+                            "komunitas",
                             "lainnya"
                           ]
                         },
@@ -3359,6 +3380,9 @@
                             "referral",
                             "event",
                             "whatsapp",
+                            "threads",
+                            "tiktok",
+                            "komunitas",
                             "lainnya"
                           ]
                         },

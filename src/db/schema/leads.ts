@@ -17,6 +17,9 @@ export const LEAD_SOURCES = [
   "referral",
   "event",
   "whatsapp",
+  "threads",
+  "tiktok",
+  "komunitas",
   "lainnya",
 ] as const;
 export const LEAD_PLATFORMS = ["omza", "shopify"] as const;
