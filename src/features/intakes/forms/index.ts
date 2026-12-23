@@ -55,7 +55,20 @@ export function promote(answers: Answers) {
   };
 }
 
-export const suggestedTemplate = (services: readonly string[]): string | null => {
+/** E-commerce platforms with a setup template generated from the F.Labs playbook. */
+const PLATFORM_TEMPLATES: Record<string, string> = {
+  omza: "omza-mulai",
+  shopify: "shopify-mulai",
+};
+
+/** The platform the lead picked wins; otherwise the first service with a template. */
+export const suggestedTemplate = (
+  services: readonly string[],
+  platform?: unknown
+): string | null => {
+  if (typeof platform === "string" && PLATFORM_TEMPLATES[platform]) {
+    return PLATFORM_TEMPLATES[platform] as string;
+  }
   for (const s of services) if (SERVICE_TEMPLATES[s]) return SERVICE_TEMPLATES[s] as string;
   return null;
 };

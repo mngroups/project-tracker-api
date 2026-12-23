@@ -204,4 +204,12 @@ describe("sanitizeAnswers and promote", () => {
     expect(suggestedTemplate(["lainnya"])).toBeNull();
     expect(suggestedTemplate([])).toBeNull();
   });
+
+  it("prefers the setup template of the chosen e-commerce platform", () => {
+    expect(suggestedTemplate(["website"], "omza")).toBe("omza-mulai");
+    expect(suggestedTemplate(["website"], "shopify")).toBe("shopify-mulai");
+    expect(suggestedTemplate(["website"], "belum_tahu")).toBe("website");
+    expect(suggestedTemplate(["branding"], undefined)).toBe("branding");
+    expect(suggestedTemplate([], 42)).toBeNull();
+  });
 });

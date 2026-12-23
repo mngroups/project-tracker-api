@@ -4,6 +4,8 @@
  * Copied milestones start `pending` with no due date; copied tasks start `todo`
  * with no assignee or due date.
  */
+import { PLAYBOOK_TEMPLATES } from "./templates.generated.js";
+
 export type TemplateTask = { title: string; internal?: boolean };
 export type TemplateMilestone = { title: string; description: string; tasks: TemplateTask[] };
 export type ProjectTemplate = {
@@ -13,7 +15,7 @@ export type ProjectTemplate = {
   milestones: TemplateMilestone[];
 };
 
-export const PROJECT_TEMPLATES = [
+export const HAND_WRITTEN_TEMPLATES = [
   {
     id: "pengembangan-aplikasi",
     name: "Pengembangan aplikasi",
@@ -246,6 +248,9 @@ export const PROJECT_TEMPLATES = [
     ],
   },
 ] as const satisfies readonly ProjectTemplate[];
+
+/** The hand-written templates, then the e-commerce setups generated from the F.Labs playbook. */
+export const PROJECT_TEMPLATES = [...HAND_WRITTEN_TEMPLATES, ...PLAYBOOK_TEMPLATES] as const;
 
 export type ProjectTemplateId = (typeof PROJECT_TEMPLATES)[number]["id"];
 export const PROJECT_TEMPLATE_IDS = PROJECT_TEMPLATES.map((t) => t.id) as [

@@ -153,7 +153,7 @@ export function createIntakesService(
         form_version: r.formVersion,
         form: serializeForm(formFor(r.formVersion)),
         answers: r.answers,
-        suggested_template_id: suggestedTemplate(r.services),
+        suggested_template_id: suggestedTemplate(r.services, r.answers.platform),
         reject_reason: r.rejectReason,
         decided_by_name: r.decidedByName,
         decided_at: iso(r.decidedAt),
