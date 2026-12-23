@@ -73,7 +73,7 @@ describe("loadEnv", () => {
     const full = {
       GOOGLE_CLIENT_ID: "id",
       GOOGLE_CLIENT_SECRET: "secret",
-      GOOGLE_REDIRECT_URI: "http://localhost:8080/cb",
+      GOOGLE_OAUTH_REDIRECT_URI: "http://localhost:8080/cb",
       CALENDAR_TOKEN_KEY: key,
     };
     expect(() => loadEnv({ ...minimal })).not.toThrow();
@@ -90,7 +90,7 @@ describe("loadEnv", () => {
         ...minimal,
         GOOGLE_CLIENT_ID: "id",
         GOOGLE_CLIENT_SECRET: "secret",
-        GOOGLE_REDIRECT_URI: "http://localhost:8080/cb",
+        GOOGLE_OAUTH_REDIRECT_URI: "http://localhost:8080/cb",
         CALENDAR_TOKEN_KEY: short,
       })
     ).toThrow(/CALENDAR_TOKEN_KEY: /);

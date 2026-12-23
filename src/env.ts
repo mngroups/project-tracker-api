@@ -102,7 +102,7 @@ export const envSchema = z
     // base64 AES-256 key (32 bytes) that seals refresh tokens and signs the OAuth state.
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
-    GOOGLE_REDIRECT_URI: z.url().optional(),
+    GOOGLE_OAUTH_REDIRECT_URI: z.url().optional(),
     CALENDAR_TOKEN_KEY: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
@@ -116,7 +116,7 @@ export const envSchema = z
     const google = [
       "GOOGLE_CLIENT_ID",
       "GOOGLE_CLIENT_SECRET",
-      "GOOGLE_REDIRECT_URI",
+      "GOOGLE_OAUTH_REDIRECT_URI",
       "CALENDAR_TOKEN_KEY",
     ] as const;
     const googleSet = google.filter((name) => Boolean(env[name]));
@@ -126,7 +126,7 @@ export const envSchema = z
           code: "custom",
           path: [name],
           message:
-            "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and CALENDAR_TOKEN_KEY must be set together",
+            "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI and CALENDAR_TOKEN_KEY must be set together",
         });
       }
     }
