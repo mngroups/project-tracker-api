@@ -140,7 +140,15 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
           await repo.linkIntake(orgId, intakeId, lead.id);
         }
         if (!lead) return;
-        await note(repo, orgId, lead.id, "Mengisi formulir discovery", lead.stage);
+        await note(
+          repo,
+          orgId,
+          lead.id,
+          intake.formVersion === "booking-v1"
+            ? "Booking discovery lewat link booking"
+            : "Mengisi formulir discovery",
+          lead.stage
+        );
         // With a booking, the booking hook sets "dijadwalkan" instead.
         await advance(repo, lead, intake.meetingStart ? [] : BEFORE_DISCOVERY, "discovery_done");
       });

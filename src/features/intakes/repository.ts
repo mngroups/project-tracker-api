@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { AppError } from "@mono/server-kit";
-import { and, count, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   activities,
@@ -402,7 +402,8 @@ export function createIntakesRepository(db: Db) {
       status?: IntakeRow["status"]
     ): Promise<{ rows: IntakeListRow[]; counts: Record<IntakeRow["status"], number> }> {
       const live = sql`(${intakes.status} <> 'draft' or ${intakeLinks.revokedAt} is null)`;
-      const base = and(eq(intakes.orgId, orgId), live);
+      // Bookings are not discovery forms: they live on the lead, not in the Calon project list.
+      const base = and(eq(intakes.orgId, orgId), live, ne(intakes.formVersion, "booking-v1"));
       const [rows, grouped] = await Promise.all([
         db
           .select({

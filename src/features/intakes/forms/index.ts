@@ -1,4 +1,5 @@
 import type { Answers } from "./answers.js";
+import { BOOKING_V1 } from "./booking-v1.js";
 import { DISCOVERY_V1 } from "./discovery-v1.js";
 import { DISCOVERY_V2 } from "./discovery-v2.js";
 import type { FormSpec } from "./spec.js";
@@ -6,12 +7,18 @@ import { OTHER_VALUE, otherKey } from "./spec.js";
 import { WEBSITE_LEAD_V1 } from "./website-lead-v1.js";
 
 export const CURRENT_FORM_VERSION = "discovery-v2";
-export const FORM_VERSIONS = ["discovery-v1", "discovery-v2", "website-lead-v1"] as const;
+export const FORM_VERSIONS = [
+  "discovery-v1",
+  "discovery-v2",
+  "website-lead-v1",
+  "booking-v1",
+] as const;
 export type FormVersion = (typeof FORM_VERSIONS)[number];
 const FORMS: Record<string, FormSpec> = {
   "discovery-v1": DISCOVERY_V1,
   "discovery-v2": DISCOVERY_V2,
   "website-lead-v1": WEBSITE_LEAD_V1,
+  "booking-v1": BOOKING_V1,
 };
 
 /** An unknown (retired) version falls back to the current spec. */

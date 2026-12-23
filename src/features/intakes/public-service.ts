@@ -39,6 +39,7 @@ export const MESSAGES_INTAKE = {
   duplicateFile: "File sudah tersimpan",
   notFound: "Data tidak ditemukan",
   formNotAllowed: "Formulir ini tidak bisa dikirim lewat tautan ini",
+  bookingOnly: "Tautan ini hanya untuk booking discovery",
   websiteOnly: "Tautan ini hanya untuk formulir di website",
   slotTaken: SLOT_TAKEN,
   dayTimeRequired: "Pilih hari dan waktu yang diinginkan",
@@ -50,9 +51,10 @@ export const MESSAGES_INTAKE = {
  * website form, for sites set up before the website link existed.
  */
 const FORMS_OF: Record<IntakeLinkRow["kind"], readonly SubmitBody["form_version"][]> = {
-  public: FORM_VERSIONS,
+  public: FORM_VERSIONS.filter((v) => v !== "booking-v1"),
   invite: ["discovery-v1", "discovery-v2"],
   website: ["website-lead-v1"],
+  booking: ["booking-v1"],
 };
 
 type FilePresigner = Pick<Presigner, "presign" | "stat">;
@@ -94,6 +96,7 @@ export function createPublicIntakeService(
   async function draftOf(token: string, publicMessage: string): Promise<IntakeRow> {
     const l = await link(token);
     if (l.kind === "website") throw new AppError(409, MESSAGES_INTAKE.websiteOnly);
+    if (l.kind === "booking") throw new AppError(409, MESSAGES_INTAKE.bookingOnly);
     if (l.kind === "public") throw new AppError(409, publicMessage);
     const intake = await repo.findIntakeOfLink(l.orgId, l.id);
     /* v8 ignore next -- @preserve every invite is created together with its intake */
@@ -181,6 +184,10 @@ export function createPublicIntakeService(
         form: serializeForm(spec),
         form_version: version,
       });
+      if (l.kind === "booking") {
+        const spec = formFor("booking-v1");
+        return { ...base(spec, spec.id), answers: {}, status: null, files: [] };
+      }
       if (l.kind === "public") {
         const spec = formFor(CURRENT_FORM_VERSION);
         return { ...base(spec, spec.id), answers: {}, status: null, files: [] };
