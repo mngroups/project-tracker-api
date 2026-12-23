@@ -130,7 +130,11 @@ export const envSchema = z
         });
       }
     }
-    if (env.CALENDAR_TOKEN_KEY && Buffer.from(env.CALENDAR_TOKEN_KEY, "base64").length !== 32) {
+    const keyBytes = env.CALENDAR_TOKEN_KEY ? Buffer.from(env.CALENDAR_TOKEN_KEY, "base64") : null;
+    if (
+      env.CALENDAR_TOKEN_KEY &&
+      (keyBytes?.length !== 32 || keyBytes.toString("base64") !== env.CALENDAR_TOKEN_KEY)
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["CALENDAR_TOKEN_KEY"],

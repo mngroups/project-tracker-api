@@ -96,6 +96,19 @@ describe("loadEnv", () => {
     ).toThrow(/CALENDAR_TOKEN_KEY: /);
   });
 
+  it("rejects a CALENDAR_TOKEN_KEY that is not canonical base64", () => {
+    const good = Buffer.alloc(32, 1).toString("base64");
+    expect(() =>
+      loadEnv({
+        ...minimal,
+        GOOGLE_CLIENT_ID: "id",
+        GOOGLE_CLIENT_SECRET: "secret",
+        GOOGLE_OAUTH_REDIRECT_URI: "http://localhost:8080/cb",
+        CALENDAR_TOKEN_KEY: `${good.slice(0, 10)}!!${good.slice(10)}`,
+      })
+    ).toThrow(/CALENDAR_TOKEN_KEY: /);
+  });
+
   it("names a missing variable without echoing any value", () => {
     const { DATABASE_URL: _omit, ...rest } = minimal;
     let message = "";

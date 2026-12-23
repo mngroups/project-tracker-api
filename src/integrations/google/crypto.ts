@@ -50,6 +50,8 @@ export function verifyState(
   const [body, sig] = parts as [string, string];
   const given = Buffer.from(sig, "base64url");
   const expected = mac(body, key);
+  // Canonical only: a signature that decodes fine but re-encodes differently is rejected.
+  if (given.toString("base64url") !== sig) return null;
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   try {
     const data = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as {
