@@ -11,6 +11,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { leads } from "./leads.js";
 import { projects } from "./projects.js";
 
 export const INTAKE_KINDS = ["public", "invite", "website"] as const;
@@ -34,6 +35,8 @@ export const intakeLinks = pgTable(
     label: varchar("label", { length: 150 }).notNull().default(""),
     createdBy: text("created_by").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** The lead this invite was made for, when it came from the Calon client pipeline. */
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -47,6 +50,7 @@ export const intakeLinks = pgTable(
       .on(t.orgId)
       .where(sql`${t.kind} = 'website' and ${t.revokedAt} is null`),
     index("intake_links_org_created_idx").on(t.orgId, t.createdAt.desc()),
+    index("intake_links_lead_idx").on(t.leadId),
   ]
 );
 
@@ -76,6 +80,7 @@ export const intakes = pgTable(
     decidedByName: text("decided_by_name"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
     submittedAt: timestamp("submitted_at", { withTimezone: true }),
     /** Discovery session booked into the org's Google Calendar at submit time. */
     meetingStart: timestamp("meeting_start", { withTimezone: true }),
@@ -92,6 +97,7 @@ export const intakes = pgTable(
     check("intakes_status_check", sql`${t.status} in (${quoted(INTAKE_STATUSES)})`),
     index("intakes_org_status_idx").on(t.orgId, t.status),
     index("intakes_link_idx").on(t.linkId),
+    index("intakes_lead_idx").on(t.leadId),
     check(
       "intakes_booking_status_check",
       sql`${t.bookingStatus} is null or ${t.bookingStatus} in (${quoted(BOOKING_STATUSES)})`

@@ -11,6 +11,7 @@ import {
   intakeAttachments,
   intakeLinks,
   intakes,
+  leads,
   type ProjectRow,
 } from "../../db/schema/index.js";
 import { insertProjectTree, isUniqueViolation, type NewProject } from "../projects/repository.js";
@@ -55,6 +56,8 @@ export type ApproveInput = {
   caller: { userId: string; userName: string; roleLabel: string };
   project: NewProject;
   plan: readonly TemplateMilestone[];
+  /** Runs inside the approve transaction, after the project exists. */
+  afterApprove?: (tx: Db, result: { project: ProjectRow; intake: IntakeRow }) => Promise<void>;
 };
 
 /** Kinds an org has at most one live link of. Invites are unlimited. */
@@ -91,17 +94,24 @@ export function createIntakesRepository(db: Db) {
       orgId: string,
       createdBy: string,
       label: string,
-      prefill: IntakeValues
+      prefill: IntakeValues,
+      leadId: string | null = null
     ): Promise<{ link: IntakeLinkRow; intake: IntakeRow; token: string }> {
       const { token, hash } = newToken();
       return db.transaction(async (tx) => {
         const [link] = await tx
           .insert(intakeLinks)
-          .values({ orgId, kind: "invite", tokenHash: hash, label, createdBy })
+          .values({ orgId, kind: "invite", tokenHash: hash, label, createdBy, leadId })
           .returning();
         const [intake] = await tx
           .insert(intakes)
-          .values({ ...prefill, orgId, linkId: (link as IntakeLinkRow).id, status: "draft" })
+          .values({
+            ...prefill,
+            orgId,
+            linkId: (link as IntakeLinkRow).id,
+            status: "draft",
+            leadId,
+          })
           .returning();
         return { link: link as IntakeLinkRow, intake: intake as IntakeRow, token };
       });
@@ -355,16 +365,21 @@ export function createIntakesRepository(db: Db) {
 
     // ---- manage reads -----------------------------------------------------------------------
 
-    async find(orgId: string, id: string): Promise<IntakeListRow | null> {
+    async find(
+      orgId: string,
+      id: string
+    ): Promise<(IntakeListRow & { leadPlatform: string | null }) | null> {
       const [row] = await db
         .select({
           intake: intakes,
           linkKind: intakeLinks.kind,
           linkLabel: intakeLinks.label,
           n: filesCount,
+          leadPlatform: leads.platform,
         })
         .from(intakes)
         .innerJoin(intakeLinks, eq(intakeLinks.id, intakes.linkId))
+        .leftJoin(leads, and(eq(leads.id, intakes.leadId), eq(leads.orgId, intakes.orgId)))
         .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id)))
         .limit(1);
       return row
@@ -373,6 +388,7 @@ export function createIntakesRepository(db: Db) {
             linkKind: row.linkKind,
             linkLabel: row.linkLabel,
             filesCount: Number(row.n),
+            leadPlatform: row.leadPlatform,
           }
         : null;
     },
@@ -515,7 +531,9 @@ export function createIntakesRepository(db: Db) {
           isInternal: true,
           payload: { intake_id: intakeId, company_name: claimed.companyName },
         });
-        return { project, intake: intake as IntakeRow };
+        const result = { project, intake: intake as IntakeRow };
+        await input.afterApprove?.(tx as unknown as Db, result);
+        return result;
       });
     },
   };

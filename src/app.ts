@@ -74,6 +74,10 @@ import { createPublicIntakeService } from "./features/intakes/public-service.js"
 import { createIntakesRepository } from "./features/intakes/repository.js";
 import { intakeRoutes } from "./features/intakes/routes.js";
 import { createIntakesService } from "./features/intakes/service.js";
+import { createLeadHooks } from "./features/leads/hooks.js";
+import { createLeadsRepository } from "./features/leads/repository.js";
+import { leadRoutes } from "./features/leads/routes.js";
+import { createLeadsService } from "./features/leads/service.js";
 import { createMilestonesRepository } from "./features/milestones/repository.js";
 import { milestoneRoutes } from "./features/milestones/routes.js";
 import { createMilestonesService, type MilestonesService } from "./features/milestones/service.js";
@@ -292,12 +296,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     log: app.log,
     flush: (ids) => flushEmail(ids),
   });
+  const leadHooks = createLeadHooks({ db: opts.db, log: app.log });
   const intakesService = createIntakesService(
     intakesRepo,
     projectsRepo,
     provisioner,
     presigner,
-    staffEmail.projectCreated
+    staffEmail.projectCreated,
+    leadHooks
   );
   const presignerFor =
     opts.presignerFor ?? ((keyPrefix: string) => presignerFromEnv(env, keyPrefix));
@@ -330,10 +336,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       presignerFor,
       { maxBytes: env.UPLOAD_MAX_BYTES, allowedTypes: env.UPLOAD_ALLOWED_TYPES },
       staffEmail.intakeSubmitted,
-      booking
+      booking,
+      leadHooks
     ),
   });
   await app.register(intakeRoutes, { service: intakesService });
+  await app.register(leadRoutes, {
+    service: createLeadsService(createLeadsRepository(opts.db), intakesService, {
+      appUrl: appUrlForLinks,
+    }),
+  });
   await app.register(calendarRoutes, {
     service: createCalendarService({
       repo: calendarRepo,

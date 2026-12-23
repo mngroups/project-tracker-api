@@ -6,6 +6,7 @@ import { GoogleCalendarError } from "../../integrations/google/calendar.js";
 import { type Booking, MESSAGES_BOOKING } from "../calendar/booking.js";
 import { DEFAULT_SETTINGS } from "../calendar/service.js";
 import { formatWib, toWibIso } from "../calendar/slots.js";
+import type { LeadHooks } from "../leads/hooks.js";
 import { isUniqueViolation } from "../projects/repository.js";
 import type { Answers } from "./forms/answers.js";
 import { sanitizeAnswers } from "./forms/answers.js";
@@ -78,7 +79,9 @@ export function createPublicIntakeService(
   /** After a calon project is submitted: tells the org's Marketing and PMs. Never throws. */
   onSubmitted?: (orgId: string, intakeId: string) => Promise<void>,
   /** Marketing's Google Calendar: free slots and the event of a booked one. Absent = feature off. */
-  booking?: Booking
+  booking?: Booking,
+  /** Links the submission to a lead, and moves the lead when a slot is booked. Never throws. */
+  leadHooks?: Pick<LeadHooks, "onIntakeSubmitted" | "onBooked">
 ) {
   async function link(token: string): Promise<IntakeLinkRow> {
     const row = await repo.findLinkByHash(hashToken(token));
@@ -254,12 +257,15 @@ export function createPublicIntakeService(
         if (!submitted) throw new AppError(409, MESSAGES_INTAKE.alreadySubmitted);
         row = submitted;
       }
+      // The lead first, so a booking then moves it on to "dijadwalkan".
+      await leadHooks?.onIntakeSubmitted(l.orgId, row.id);
       if (meeting?.verified) await book(row, meeting.access);
       else if (meeting) {
         await repo
           .setBooking(row.orgId, row.id, { status: "failed", eventId: null })
           .catch(() => undefined);
       }
+      if (meeting) await leadHooks?.onBooked(l.orgId, row.id, meeting.start);
       await onSubmitted?.(l.orgId, row.id);
       return { id: row.id, status: row.status };
     },
