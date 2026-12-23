@@ -4,7 +4,13 @@ import { type CalendarConnectionRow, calendarConnections } from "../../db/schema
 
 export type SettingsValues = Pick<
   CalendarConnectionRow,
-  "workDays" | "workStart" | "workEnd" | "slotMinutes" | "minNoticeHours" | "horizonDays"
+  | "workDays"
+  | "dayHours"
+  | "workStart"
+  | "workEnd"
+  | "slotMinutes"
+  | "minNoticeHours"
+  | "horizonDays"
 >;
 
 export function createCalendarRepository(db: Db) {

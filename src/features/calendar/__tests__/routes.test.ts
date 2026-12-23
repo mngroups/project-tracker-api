@@ -119,6 +119,7 @@ describe("calendar connection", () => {
         work_days: [1, 2, 3, 4, 5, 6],
         work_start: "09:00",
         work_end: "17:00",
+        day_hours: [1, 2, 3, 4, 5, 6].map((day) => ({ day, start: "09:00", end: "17:00" })),
         slot_minutes: 60,
         min_notice_hours: 24,
         horizon_days: 14,
@@ -298,8 +299,58 @@ describe("calendar connection", () => {
       work_days: [5, 1, 3],
     });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json().data).toEqual(SETTINGS);
-    expect((await call(marketing, "GET", "/v1/calendar")).json().data.settings).toEqual(SETTINGS);
+    const expected = {
+      ...SETTINGS,
+      day_hours: [1, 3, 5].map((day) => ({ day, start: "10:00", end: "16:00" })),
+    };
+    expect(ok.json().data).toEqual(expected);
+    expect((await call(marketing, "GET", "/v1/calendar")).json().data.settings).toEqual(expected);
+  });
+
+  it("PUT day_hours stores per-day hours, sorted, and keeps the old fields consistent", async () => {
+    await boot(fakeGoogle());
+    await connectViaCallback();
+    const { work_days: _d, work_start: _s, work_end: _e, ...rest } = SETTINGS;
+    const day_hours = [
+      { day: 5, start: "13:00", end: "17:30" },
+      { day: 1, start: "09:00", end: "12:00" },
+    ];
+    const ok = await call(marketing, "PUT", "/v1/calendar/settings", { ...rest, day_hours });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().data).toEqual({
+      ...rest,
+      work_days: [1, 5],
+      work_start: "09:00",
+      work_end: "17:30",
+      day_hours: [day_hours[1], day_hours[0]],
+    });
+    expect((await call(marketing, "GET", "/v1/calendar")).json().data.settings.day_hours).toEqual([
+      day_hours[1],
+      day_hours[0],
+    ]);
+  });
+
+  it("PUT day_hours rejects empty, duplicate, malformed and inverted entries", async () => {
+    await boot(fakeGoogle());
+    await connectViaCallback();
+    const { work_days: _d, work_start: _s, work_end: _e, ...rest } = SETTINGS;
+    const ok = { day: 1, start: "09:00", end: "17:00" };
+    for (const day_hours of [
+      [],
+      [ok, { ...ok }],
+      [{ ...ok, day: 8 }],
+      [{ ...ok, start: "9:00" }],
+      [{ ...ok, end: "24:00" }],
+      [{ ...ok, start: "17:00", end: "09:00" }],
+      [{ ...ok, start: "09:00", end: "09:00" }],
+      Array.from({ length: 8 }, () => ok),
+    ]) {
+      expect(
+        (await call(marketing, "PUT", "/v1/calendar/settings", { ...rest, day_hours })).statusCode
+      ).toBe(422);
+    }
+    // Neither day_hours nor the old window.
+    expect((await call(marketing, "PUT", "/v1/calendar/settings", rest)).statusCode).toBe(422);
   });
 
   it("PUT and DELETE answer 404 when not connected, and never touch another org", async () => {
