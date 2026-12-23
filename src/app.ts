@@ -40,6 +40,9 @@ import { billingRoutes } from "./features/billing/routes.js";
 import type { LetterheadLayout } from "./features/billing/schema.js";
 import { createBillingService } from "./features/billing/service.js";
 import { createBillingTriggers } from "./features/billing/triggers.js";
+import { createCalendarRepository } from "./features/calendar/repository.js";
+import { calendarRoutes } from "./features/calendar/routes.js";
+import { createCalendarService, type GoogleCalendarClient } from "./features/calendar/service.js";
 import { cronRoutes } from "./features/cron/routes.js";
 import { createLetterheadRepository } from "./features/documents/letterhead-repository.js";
 import { fetchLogo } from "./features/documents/logo.js";
@@ -98,6 +101,7 @@ import { createUpdatesService } from "./features/updates/service.js";
 import { type AuthDirectory, createAuthDirectory } from "./integrations/auth-directory.js";
 import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
 import { createEmailTransport, type EmailTransport } from "./integrations/email/transport.js";
+import { createGoogleCalendar } from "./integrations/google/calendar.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -121,6 +125,8 @@ export type BuildAppOptions = {
   logStream?: { write(msg: string): void };
   /** Sends email; default from env (Resend, or the log when no key is set). Tests inject a fake. */
   emailTransport?: EmailTransport;
+  /** Google Calendar client; default from env when all four Google variables are set. Tests inject a fake. */
+  googleCalendar?: GoogleCalendarClient;
 };
 
 function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
@@ -302,6 +308,26 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ),
   });
   await app.register(intakeRoutes, { service: intakesService });
+  const googleCalendar =
+    opts.googleCalendar ??
+    (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_OAUTH_REDIRECT_URI
+      ? createGoogleCalendar({
+          clientId: env.GOOGLE_CLIENT_ID,
+          clientSecret: env.GOOGLE_CLIENT_SECRET,
+          redirectUri: env.GOOGLE_OAUTH_REDIRECT_URI,
+        })
+      : undefined);
+  await app.register(calendarRoutes, {
+    service: createCalendarService({
+      repo: createCalendarRepository(opts.db),
+      ...(googleCalendar &&
+        env.CALENDAR_TOKEN_KEY && {
+          google: googleCalendar,
+          tokenKey: Buffer.from(env.CALENDAR_TOKEN_KEY, "base64"),
+        }),
+    }),
+    appUrl: env.APP_URL ?? env.CORS_ORIGINS[0] ?? "",
+  });
   const milestonesRepo = createMilestonesRepository(opts.db);
   const tasksRepo = createTasksRepository(opts.db);
   const uatRepo = createUatRepository(opts.db);
