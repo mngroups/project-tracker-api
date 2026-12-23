@@ -15,6 +15,7 @@ import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
 import { milestones, tasks } from "../../../db/schema/index.js";
 import { projectCodeYear } from "../repository.js";
+import { PLAYBOOK_TEMPLATES } from "../templates.generated.js";
 
 // Copies of the FE contract (spec "API" section; Task 8 defines the same shapes).
 const feTask = z.object({
@@ -212,6 +213,17 @@ describe("projects routes", () => {
     await addMember(db, data.id, "user-1");
     const seen = (await get(client, `/v1/projects/${data.id}`)).json().data;
     expect(seen.milestones[2].tasks).toHaveLength(3);
+  });
+
+  it("creates an Omza setup project with every playbook task internal", async () => {
+    const res = await create(pm, { name: "Toko Kopi", template_id: "omza-mulai" });
+    expect(res.statusCode).toBe(201);
+    const data = feProject.parse(res.json().data);
+    const template = PLAYBOOK_TEMPLATES.find((t) => t.id === "omza-mulai");
+    expect(data.milestones.map((m) => m.title)).toEqual(template?.milestones.map((m) => m.title));
+    const all = data.milestones.flatMap((m) => m.tasks);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((t) => t.is_internal)).toBe(true);
   });
 
   it("rejects an unknown template and leaves nothing behind", async () => {
