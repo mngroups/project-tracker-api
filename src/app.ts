@@ -283,11 +283,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       clientSecret: env.AUTH_SERVICE_CLIENT_SECRET ?? env.AUTH_CLIENT_SECRET,
       adminBaseUrl: env.AUTH_ADMIN_BASE_URL,
     });
+  const appUrlForLinks = env.APP_URL ?? env.CORS_ORIGINS[0] ?? "";
   // Declared before the dispatcher it flushes through: called only once requests arrive.
   const staffEmail = createStaffNotifier({
     db: opts.db,
     directory,
-    appUrl: env.APP_URL ?? env.CORS_ORIGINS[0] ?? "",
+    appUrl: appUrlForLinks,
     log: app.log,
     flush: (ids) => flushEmail(ids),
   });
@@ -312,11 +313,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const calendarTokenKey = env.CALENDAR_TOKEN_KEY
     ? Buffer.from(env.CALENDAR_TOKEN_KEY, "base64")
     : undefined;
-  const appUrlForLinks = env.APP_URL ?? env.CORS_ORIGINS[0] ?? "";
+  const calendarRepo = createCalendarRepository(opts.db);
   const booking =
     googleCalendar && calendarTokenKey
       ? createBooking({
-          calendar: createCalendarRepository(opts.db),
+          calendar: calendarRepo,
           intakes: intakesRepo,
           google: googleCalendar,
           tokenKey: calendarTokenKey,
@@ -335,11 +336,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(intakeRoutes, { service: intakesService });
   await app.register(calendarRoutes, {
     service: createCalendarService({
-      repo: createCalendarRepository(opts.db),
+      repo: calendarRepo,
       ...(googleCalendar &&
         calendarTokenKey && { google: googleCalendar, tokenKey: calendarTokenKey }),
     }),
-    appUrl: env.APP_URL ?? env.CORS_ORIGINS[0] ?? "",
+    appUrl: appUrlForLinks,
   });
   const milestonesRepo = createMilestonesRepository(opts.db);
   const tasksRepo = createTasksRepository(opts.db);
