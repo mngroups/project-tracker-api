@@ -28,6 +28,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed-demo.ts",
+    "db:backfill-leads": "tsx --env-file-if-exists=.env scripts/backfill-leads.ts",
     "db:studio": "drizzle-kit studio",
     "openapi": "tsx scripts/openapi.ts",
     "sync:playbook": "TSX_TSCONFIG_PATH=${PLAYBOOK_DIR:-../flowkind-labs-web}/tsconfig.json tsx --import ./scripts/playbook/stub-server-only.mjs scripts/sync-playbook-templates.ts",
