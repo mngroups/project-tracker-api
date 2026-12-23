@@ -119,6 +119,9 @@ export const DISCOVERY_V1: FormSpec = {
           allowOther: true,
           options: opts(
             ["instagram", "Instagram"],
+            ["threads", "Threads"],
+            ["tiktok", "TikTok"],
+            ["komunitas", "Komunitas"],
             ["google", "Google"],
             ["referral", "Referral"],
             ["event", "Event"]

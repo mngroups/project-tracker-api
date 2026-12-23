@@ -1,0 +1,2 @@
+ALTER TABLE "leads" DROP CONSTRAINT "leads_source_check";--> statement-breakpoint
+ALTER TABLE "leads" ADD CONSTRAINT "leads_source_check" CHECK ("leads"."source" in ('website', 'instagram', 'referral', 'event', 'whatsapp', 'threads', 'tiktok', 'komunitas', 'lainnya'));

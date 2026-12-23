@@ -197,6 +197,14 @@ describe("public discovery", () => {
     expect(notes.map((n) => n.body)).toContain("Pernah jadi calon client sebelumnya (Batal)");
   });
 
+  it.each(["threads", "tiktok", "komunitas"])(
+    "maps how_found %s to the lead source",
+    async (src) => {
+      await submit(await link(), person({ how_found: src }));
+      expect((await db.select().from(leads))[0]?.source).toBe(src);
+    }
+  );
+
   it("falls back to source lainnya for an unknown how_found", async () => {
     await submit(await link(), person({ how_found: "google" }));
     expect((await db.select().from(leads))[0]?.source).toBe("lainnya");
