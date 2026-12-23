@@ -1,7 +1,9 @@
-import { and, asc, desc, eq, ilike, inArray, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  type IntakeLinkRow,
   type IntakeRow,
+  intakeLinks,
   intakes,
   type LeadActivityRow,
   type LeadRow,
@@ -33,7 +35,7 @@ export type LeadFilters = {
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** Queries only. Every query filters by `org_id`. */
+/** Queries only. Every query filters by `org_id`. `db` may be a transaction. */
 export function createLeadsRepository(db: Db) {
   const dueExpr = sql<boolean>`(${leads.nextFollowUpOn} is not null and ${leads.nextFollowUpOn} <= ${todayWib} and ${leads.stage} not in ('won', 'lost'))`;
 
@@ -59,7 +61,7 @@ export function createLeadsRepository(db: Db) {
     },
 
     /**
-     * The oldest lead still in the pipeline (not won or lost) with this email (any case) or this
+     * The most recently updated lead still in the pipeline (not won or lost) with this email (any case) or this
      * WhatsApp number (any of `+62`/`62`/`0`). `null` when neither is given or nothing matches.
      */
     async findOpenLeadByContact(
@@ -86,9 +88,30 @@ export function createLeadsRepository(db: Db) {
         .where(
           and(eq(leads.orgId, orgId), notInArray(leads.stage, [...CLOSED_STAGES]), or(...matches))
         )
-        .orderBy(asc(leads.createdAt), asc(leads.id))
+        .orderBy(desc(leads.updatedAt), desc(leads.id))
         .limit(1);
       return row ?? null;
+    },
+
+    /** An intake with the kind of its link, for the hooks. */
+    async findIntake(
+      orgId: string,
+      id: string
+    ): Promise<(IntakeRow & { linkKind: IntakeLinkRow["kind"] }) | null> {
+      const [row] = await db
+        .select({ intake: intakes, linkKind: intakeLinks.kind })
+        .from(intakes)
+        .innerJoin(intakeLinks, eq(intakeLinks.id, intakes.linkId))
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id)))
+        .limit(1);
+      return row ? { ...row.intake, linkKind: row.linkKind } : null;
+    },
+
+    async linkIntake(orgId: string, intakeId: string, leadId: string): Promise<void> {
+      await db
+        .update(intakes)
+        .set({ leadId })
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, intakeId)));
     },
 
     async find(orgId: string, id: string): Promise<LeadListRow | null> {

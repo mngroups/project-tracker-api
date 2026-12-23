@@ -180,6 +180,7 @@ export const intakeSummarySchema = z.object({
   meeting_start: timestamp.nullable(),
   meeting_end: timestamp.nullable(),
   booking_status: z.enum(BOOKING_STATUSES).nullable(),
+  lead_id: z.string().nullable(),
 });
 
 export const intakeListSchema = z.object({

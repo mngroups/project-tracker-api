@@ -3,6 +3,7 @@ import type { Presigner } from "../../app.js";
 import type { Caller } from "../../auth-context.js";
 import type { IntakeAttachmentRow } from "../../db/schema/index.js";
 import { type AuthProvisioner, ProvisioningError } from "../../integrations/auth-provisioning.js";
+import type { LeadHooks } from "../leads/hooks.js";
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
 import { findTemplate } from "../projects/templates.js";
 import type { Answers } from "./forms/answers.js";
@@ -64,6 +65,7 @@ const summary = (r: IntakeListRow): IntakeSummary => ({
   meeting_start: iso(r.meetingStart),
   meeting_end: iso(r.meetingEnd),
   booking_status: r.bookingStatus,
+  lead_id: r.leadId,
 });
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -129,7 +131,9 @@ export function createIntakesService(
   provisioner: AuthProvisioner,
   presigner: Pick<Presigner, "presignDownload">,
   /** After an approved calon project became a project: tells the org's Project Managers. */
-  onProjectCreated?: (caller: Caller, projectId: string) => Promise<void>
+  onProjectCreated?: (caller: Caller, projectId: string) => Promise<void>,
+  /** Keeps the lead of an intake in step with its decision. Never throws. */
+  leadHooks?: Pick<LeadHooks, "onApproved" | "onRejected">
 ) {
   const notFound = () => new AppError(404, MESSAGES_MANAGE.notFound);
 
@@ -162,7 +166,7 @@ export function createIntakesService(
         form_version: r.formVersion,
         form: serializeForm(formFor(r.formVersion)),
         answers: r.answers,
-        suggested_template_id: suggestedTemplate(r.services, r.answers.platform),
+        suggested_template_id: suggestedTemplate(r.services, r.answers.platform ?? r.leadPlatform),
         reject_reason: r.rejectReason,
         decided_by_name: r.decidedByName,
         decided_at: iso(r.decidedAt),
@@ -254,6 +258,7 @@ export function createIntakesService(
       if (!(await repo.reject(caller.orgId, id, caller, reason))) {
         throw new AppError(409, MESSAGES_MANAGE.notSubmitted);
       }
+      await leadHooks?.onRejected(caller.orgId, id, reason);
       return null;
     },
 
@@ -281,6 +286,8 @@ export function createIntakesService(
             createdBy: caller.userId,
           },
           plan: template?.milestones ?? [],
+          afterApprove: (tx, { project }) =>
+            leadHooks?.onApproved(caller.orgId, id, project.id, tx) ?? Promise.resolve(),
         });
       } catch (err) {
         if (isUniqueViolation(err)) throw new AppError(409, MESSAGES_MANAGE.codeConflict);

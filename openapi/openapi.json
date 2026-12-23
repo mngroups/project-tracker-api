@@ -690,6 +690,10 @@
                                   "booked",
                                   "failed"
                                 ]
+                              },
+                              "lead_id": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
@@ -708,7 +712,8 @@
                               "project_id",
                               "meeting_start",
                               "meeting_end",
-                              "booking_status"
+                              "booking_status",
+                              "lead_id"
                             ],
                             "additionalProperties": false
                           }
@@ -871,6 +876,10 @@
                             "booked",
                             "failed"
                           ]
+                        },
+                        "lead_id": {
+                          "nullable": true,
+                          "type": "string"
                         },
                         "contact_phone": {
                           "type": "string"
@@ -1093,6 +1102,7 @@
                         "meeting_start",
                         "meeting_end",
                         "booking_status",
+                        "lead_id",
                         "contact_phone",
                         "form_version",
                         "form",
