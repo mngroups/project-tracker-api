@@ -193,7 +193,7 @@ const dateOrder = {
 export const createBodySchema = projectFields
   .partial()
   .required({ name: true })
-  .extend({ template_id: z.enum(PROJECT_TEMPLATE_IDS).optional() })
+  .extend({ template_id: z.enum(PROJECT_TEMPLATE_IDS).optional(), lead_id: z.uuid().optional() })
   .refine(targetNotBeforeStart, dateOrder);
 export const updateBodySchema = projectFields.partial().refine(targetNotBeforeStart, dateOrder);
 

@@ -2197,6 +2197,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "notes": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "nullable": true,
                           "type": "string"
@@ -2228,6 +2231,19 @@
                                   "system"
                                 ]
                               },
+                              "stage": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "contacted",
+                                  "discovery_scheduled",
+                                  "discovery_done",
+                                  "proposal",
+                                  "won",
+                                  "lost"
+                                ]
+                              },
                               "body": {
                                 "type": "string"
                               },
@@ -2244,6 +2260,7 @@
                             "required": [
                               "id",
                               "kind",
+                              "stage",
                               "body",
                               "created_by",
                               "created_by_name",
@@ -2306,6 +2323,7 @@
                         "updated_at",
                         "services",
                         "lost_reason",
+                        "notes",
                         "owner_id",
                         "project_id",
                         "project_code",
@@ -2442,6 +2460,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "notes": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "nullable": true,
                           "type": "string"
@@ -2473,6 +2494,19 @@
                                   "system"
                                 ]
                               },
+                              "stage": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "contacted",
+                                  "discovery_scheduled",
+                                  "discovery_done",
+                                  "proposal",
+                                  "won",
+                                  "lost"
+                                ]
+                              },
                               "body": {
                                 "type": "string"
                               },
@@ -2489,6 +2523,7 @@
                             "required": [
                               "id",
                               "kind",
+                              "stage",
                               "body",
                               "created_by",
                               "created_by_name",
@@ -2551,6 +2586,7 @@
                         "updated_at",
                         "services",
                         "lost_reason",
+                        "notes",
                         "owner_id",
                         "project_id",
                         "project_code",
@@ -2652,6 +2688,10 @@
                     "nullable": true,
                     "type": "string",
                     "maxLength": 500
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 5000
                   },
                   "next_follow_up_on": {
                     "nullable": true,
@@ -2774,6 +2814,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "notes": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "nullable": true,
                           "type": "string"
@@ -2805,6 +2848,19 @@
                                   "system"
                                 ]
                               },
+                              "stage": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "contacted",
+                                  "discovery_scheduled",
+                                  "discovery_done",
+                                  "proposal",
+                                  "won",
+                                  "lost"
+                                ]
+                              },
                               "body": {
                                 "type": "string"
                               },
@@ -2821,6 +2877,7 @@
                             "required": [
                               "id",
                               "kind",
+                              "stage",
                               "body",
                               "created_by",
                               "created_by_name",
@@ -2883,6 +2940,7 @@
                         "updated_at",
                         "services",
                         "lost_reason",
+                        "notes",
                         "owner_id",
                         "project_id",
                         "project_code",
@@ -3019,6 +3077,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "notes": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "nullable": true,
                           "type": "string"
@@ -3050,6 +3111,19 @@
                                   "system"
                                 ]
                               },
+                              "stage": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "contacted",
+                                  "discovery_scheduled",
+                                  "discovery_done",
+                                  "proposal",
+                                  "won",
+                                  "lost"
+                                ]
+                              },
                               "body": {
                                 "type": "string"
                               },
@@ -3066,6 +3140,7 @@
                             "required": [
                               "id",
                               "kind",
+                              "stage",
                               "body",
                               "created_by",
                               "created_by_name",
@@ -3128,6 +3203,7 @@
                         "updated_at",
                         "services",
                         "lost_reason",
+                        "notes",
                         "owner_id",
                         "project_id",
                         "project_code",
@@ -3290,6 +3366,9 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "notes": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "nullable": true,
                           "type": "string"
@@ -3321,6 +3400,19 @@
                                   "system"
                                 ]
                               },
+                              "stage": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "contacted",
+                                  "discovery_scheduled",
+                                  "discovery_done",
+                                  "proposal",
+                                  "won",
+                                  "lost"
+                                ]
+                              },
                               "body": {
                                 "type": "string"
                               },
@@ -3337,6 +3429,7 @@
                             "required": [
                               "id",
                               "kind",
+                              "stage",
                               "body",
                               "created_by",
                               "created_by_name",
@@ -3399,6 +3492,7 @@
                         "updated_at",
                         "services",
                         "lost_reason",
+                        "notes",
                         "owner_id",
                         "project_id",
                         "project_code",
@@ -4838,6 +4932,11 @@
                       "omza-multi-channel",
                       "omza-jual-putus"
                     ]
+                  },
+                  "lead_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [

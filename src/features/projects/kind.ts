@@ -5,6 +5,7 @@ import type { UpdateBody } from "./schema.js";
 export const KIND_MESSAGES = {
   internalOnly: "Aksi ini hanya untuk project internal",
   clientOnly: "Project internal tidak memakai fitur klien",
+  leadIsClient: "Calon client selalu menjadi project klien",
   switchBlocked:
     "Project ini masih memakai fitur klien (anggota klien, pembayaran, UAT, intake, atau milestone yang menunggu persetujuan), jadi tidak bisa diubah menjadi internal",
 } as const;

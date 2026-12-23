@@ -1,0 +1,3 @@
+ALTER TABLE "lead_activities" ADD COLUMN "stage" text;--> statement-breakpoint
+ALTER TABLE "leads" ADD COLUMN "notes" varchar(5000) DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE "lead_activities" ADD CONSTRAINT "lead_activities_stage_check" CHECK ("lead_activities"."stage" is null or "lead_activities"."stage" in ('new', 'contacted', 'discovery_scheduled', 'discovery_done', 'proposal', 'won', 'lost'));

@@ -2,6 +2,7 @@ import { AppError } from "@mono/server-kit";
 import type { Caller } from "../../auth-context.js";
 import type { LeadActivityRow } from "../../db/schema/index.js";
 import type { IntakesService } from "../intakes/service.js";
+import { STAGE_LABELS } from "./link.js";
 import type { LeadListRow, LeadPatch, LeadsRepository } from "./repository.js";
 import type {
   CreateBody,
@@ -15,19 +16,11 @@ import type {
 } from "./schema.js";
 
 export const MESSAGES_LEADS = {
-  notFound: "Data tidak ditemukan",
+  notFound: "Calon client tidak ditemukan",
   lostReasonRequired: "Alasan batal wajib diisi",
 } as const;
 
-export const STAGE_LABELS = {
-  new: "Baru",
-  contacted: "Dihubungi",
-  discovery_scheduled: "Discovery dijadwalkan",
-  discovery_done: "Discovery selesai",
-  proposal: "Penawaran",
-  won: "Jadi project",
-  lost: "Batal",
-} as const;
+export { STAGE_LABELS };
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
@@ -49,6 +42,7 @@ const summary = (r: LeadListRow): LeadSummary => ({
 const activity = (a: LeadActivityRow) => ({
   id: a.id,
   kind: a.kind,
+  stage: a.stage,
   body: a.body,
   created_by: a.createdBy,
   created_by_name: a.createdByName,
@@ -67,11 +61,18 @@ export function createLeadsService(
     if (!lead) throw notFound();
     return lead;
   };
-  const log = (caller: Caller, leadId: string, kind: LeadActivityRow["kind"], body: string) =>
+  const log = (
+    caller: Caller,
+    leadId: string,
+    kind: LeadActivityRow["kind"],
+    body: string,
+    stage: LeadActivityRow["stage"]
+  ) =>
     repo.insertActivity({
       orgId: caller.orgId,
       leadId,
       kind,
+      stage,
       body,
       createdBy: caller.userId,
       createdByName: caller.userName,
@@ -88,6 +89,7 @@ export function createLeadsService(
       ...summary(lead),
       services: lead.services,
       lost_reason: lead.lostReason,
+      notes: lead.notes,
       owner_id: lead.ownerId,
       project_id: lead.projectId,
       project_code: projectCode,
@@ -132,7 +134,7 @@ export function createLeadsService(
         ownerName: caller.userName,
         createdBy: caller.userId,
       });
-      await log(caller, lead.id, "system", "Calon client dibuat");
+      await log(caller, lead.id, "system", "Calon client dibuat", lead.stage);
       return detail(caller, lead.id);
     },
 
@@ -147,6 +149,7 @@ export function createLeadsService(
       if (body.services !== undefined) patch.services = body.services;
       if (body.platform !== undefined) patch.platform = body.platform;
       if (body.next_follow_up_on !== undefined) patch.nextFollowUpOn = body.next_follow_up_on;
+      if (body.notes !== undefined) patch.notes = body.notes;
 
       const stage = body.stage ?? lead.stage;
       if (stage === "lost") {
@@ -165,25 +168,26 @@ export function createLeadsService(
           caller,
           id,
           "stage_change",
-          `Tahap: ${STAGE_LABELS[lead.stage]} → ${STAGE_LABELS[stage]}${reason}`
+          `Tahap: ${STAGE_LABELS[lead.stage]} → ${STAGE_LABELS[stage]}${reason}`,
+          stage
         );
       }
       return detail(caller, id);
     },
 
     async takeOver(caller: Caller, id: string): Promise<LeadDetail> {
-      await mustFind(caller, id);
+      const lead = await mustFind(caller, id);
       await repo.updateLead(caller.orgId, id, {
         ownerId: caller.userId,
         ownerName: caller.userName,
       });
-      await log(caller, id, "system", `Diambil alih oleh ${caller.userName}`);
+      await log(caller, id, "system", `Diambil alih oleh ${caller.userName}`, lead.stage);
       return detail(caller, id);
     },
 
     async addNote(caller: Caller, id: string, body: NoteBody): Promise<LeadDetail> {
-      await mustFind(caller, id);
-      await log(caller, id, "note", body.body);
+      const lead = await mustFind(caller, id);
+      await log(caller, id, "note", body.body, lead.stage);
       await repo.updateLead(
         caller.orgId,
         id,
@@ -206,7 +210,7 @@ export function createLeadsService(
         },
         id
       );
-      await log(caller, id, "system", "Link discovery dibuat");
+      await log(caller, id, "system", "Link discovery dibuat", lead.stage);
       const base = (opts.appUrl ?? "").replace(/\/$/, "");
       return { url: `${base}/ajukan/${token}`, token };
     },

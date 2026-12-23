@@ -75,6 +75,7 @@ import { createIntakesRepository } from "./features/intakes/repository.js";
 import { intakeRoutes } from "./features/intakes/routes.js";
 import { createIntakesService } from "./features/intakes/service.js";
 import { createLeadHooks } from "./features/leads/hooks.js";
+import { createLeadLinker } from "./features/leads/link.js";
 import { createLeadsRepository } from "./features/leads/repository.js";
 import { leadRoutes } from "./features/leads/routes.js";
 import { createLeadsService } from "./features/leads/service.js";
@@ -462,7 +463,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       activity,
       provisioner,
       billingTriggers.onStatusChange,
-      staffEmail.projectCreated
+      staffEmail.projectCreated,
+      createLeadLinker(opts.db)
     ),
   });
   await app.register(milestoneRoutes, { service: milestonesService });

@@ -1,5 +1,5 @@
 import type { DevIssuer } from "@mono/server-kit/dev";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { createTestDb } from "../../../__tests__/db.js";
 import {
@@ -24,6 +24,8 @@ let marketing: string;
 let marketing2: string;
 let client: string;
 let mkB: string;
+let pmNoIntake: string;
+let pmWithIntake: string;
 
 beforeAll(async () => {
   issuer = await startTestIssuer();
@@ -36,6 +38,15 @@ beforeAll(async () => {
     name: "Dewi",
   });
   client = await tokenFor(issuer, ["project:view", "project.milestone:approve"], { sub: "c-1" });
+  pmNoIntake = await tokenFor(issuer, ["project:view", "project:manage"], { sub: "pm-1" });
+  pmWithIntake = await tokenFor(
+    issuer,
+    ["project:view", "project:manage", "project.intake:manage"],
+    {
+      sub: "pm-2",
+      name: "Rina",
+    }
+  );
   mkB = await tokenFor(issuer, ["project:view", "project.intake:manage"], {
     sub: "mk-b",
     orgId: ORG_B,
@@ -331,5 +342,95 @@ describe("repository helpers", () => {
     expect(await repo.findOpenLeadByContact(ORG_B, "a@x.id", "")).toBeNull();
     expect(await repo.findOpenLeadByContact(orgId, "", "")).toBeNull();
     expect(done.stage).toBe("won");
+  });
+});
+
+describe("notes per stage and general notes", () => {
+  it("stores the stage on every activity and the new stage on a stage change", async () => {
+    const lead = await create();
+    expect(lead.activities[0].stage).toBe("new");
+    await call(marketing, "POST", `/v1/leads/${lead.id}/notes`, { body: "Halo" });
+    const moved = (
+      await call(marketing, "PATCH", `/v1/leads/${lead.id}`, { stage: "contacted" })
+    ).json().data;
+    const [change, note] = moved.activities;
+    expect(change).toMatchObject({ kind: "stage_change", stage: "contacted" });
+    expect(note).toMatchObject({ kind: "note", stage: "new" });
+    await call(marketing, "POST", `/v1/leads/${lead.id}/notes`, { body: "Lagi" });
+    const again = (await call(marketing, "GET", `/v1/leads/${lead.id}`)).json().data;
+    expect(again.activities[0]).toMatchObject({ body: "Lagi", stage: "contacted" });
+  });
+
+  it("returns activities with a null stage for older rows", async () => {
+    const lead = await create();
+    await db.execute(sql`update lead_activities set stage = null`);
+    const res = (await call(marketing, "GET", `/v1/leads/${lead.id}`)).json().data;
+    expect(res.activities[0].stage).toBeNull();
+  });
+
+  it("patches general notes (trimmed, max 5000) without writing an activity", async () => {
+    const lead = await create();
+    expect(lead.notes).toBe("");
+    const res = await call(marketing, "PATCH", `/v1/leads/${lead.id}`, { notes: "  Suka kopi  " });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.notes).toBe("Suka kopi");
+    expect(res.json().data.activities).toHaveLength(1);
+    const long = await call(marketing, "PATCH", `/v1/leads/${lead.id}`, {
+      notes: "x".repeat(5001),
+    });
+    expect(long.statusCode).toBe(422);
+  });
+});
+
+describe("project from a lead", () => {
+  const make = (token: string, body: object) =>
+    app.inject({ method: "POST", url: "/v1/projects", headers: bearer(token), payload: body });
+
+  it("links the lead, marks it won and logs both activities", async () => {
+    const lead = await create();
+    await call(marketing, "PATCH", `/v1/leads/${lead.id}`, { stage: "proposal" });
+    const res = await make(pmWithIntake, { name: "Toko", lead_id: lead.id });
+    expect(res.statusCode).toBe(201);
+    const project = res.json().data;
+    const got = (await call(marketing, "GET", `/v1/leads/${lead.id}`)).json().data;
+    expect(got).toMatchObject({ stage: "won", project_id: project.id, project_code: project.code });
+    const bodies = got.activities.map((a: { body: string }) => a.body);
+    expect(bodies).toContain(`Jadi project ${project.code}`);
+    expect(bodies).toContain("Tahap: Penawaran → Jadi project");
+    const change = got.activities.find((a: { kind: string }) => a.kind === "stage_change");
+    expect(change.stage).toBe("won");
+  });
+
+  it("clears a lost reason and skips the stage change when already won", async () => {
+    const lead = await create();
+    await call(marketing, "PATCH", `/v1/leads/${lead.id}`, { stage: "lost", lost_reason: "mahal" });
+    await make(pmWithIntake, { name: "Toko", lead_id: lead.id });
+    const got = (await call(marketing, "GET", `/v1/leads/${lead.id}`)).json().data;
+    expect(got).toMatchObject({ stage: "won", lost_reason: null });
+    const won = await create();
+    await call(marketing, "PATCH", `/v1/leads/${won.id}`, { stage: "won" });
+    await make(pmWithIntake, { name: "Toko 2", lead_id: won.id });
+    const after = (await call(marketing, "GET", `/v1/leads/${won.id}`)).json().data;
+    expect(
+      after.activities.filter((a: { body: string }) => a.body.includes("→ Jadi project"))
+    ).toHaveLength(1);
+  });
+
+  it("refuses without intake permission, an unknown lead, a taken lead and internal kind", async () => {
+    const lead = await create();
+    const denied = await make(pmNoIntake, { name: "x", lead_id: lead.id });
+    expect(denied.statusCode).toBe(403);
+    const other = await create({}, mkB);
+    const missing = await make(pmWithIntake, { name: "x", lead_id: other.id });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().message).toBe("Calon client tidak ditemukan");
+    const internal = await make(pmWithIntake, { name: "x", kind: "internal", lead_id: lead.id });
+    expect(internal.statusCode).toBe(422);
+    expect((await make(pmWithIntake, { name: "ok", lead_id: lead.id })).statusCode).toBe(201);
+    const taken = await make(pmWithIntake, { name: "dua", lead_id: lead.id });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json().message).toBe("Calon client ini sudah punya project");
+    const list = (await call(pmWithIntake, "GET", "/v1/projects")).json().data.items;
+    expect(list.map((p: { name: string }) => p.name).sort()).toEqual(["ok"]);
   });
 });
