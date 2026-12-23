@@ -1,0 +1,29 @@
+name: Keep warm
+
+# Traffic is sparse, so most visits used to hit a cold Vercel Function and App
+# Insight showed the API as slow. Pinging /health keeps an instance warm.
+# - /health only, never /ready: /ready queries the database, which would keep
+#   the Neon compute awake around the clock and spend its compute hours.
+# - GitHub delays scheduled runs when busy, so the interval is a best effort.
+# - The repo is public, so these runs cost no Actions minutes. GitHub turns off
+#   schedules after 60 days without repo activity; re-enable it under Actions.
+# - Never fails: App Insight reports outages, and a red run every 5 minutes
+#   would only bury them in email.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Ping /health
+        run: |
+          curl -sS -o /dev/null --max-time 20 --retry 2 \
+            -w "status %{http_code} in %{time_total}s\n" \
+            https://project-tracker-api.mngroup.id/health \
+            || echo "::warning::health ping failed"
