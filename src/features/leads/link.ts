@@ -57,10 +57,14 @@ export const MESSAGES_LINK = {
 export type LeadLinker = {
   /** Throws 404 when the lead is not in the org, 409 when it already has a project. */
   assertLinkable(orgId: string, leadId: string): Promise<void>;
+  /** Never throws: the project exists by now, so a failure is only logged. */
   link(caller: Caller, leadId: string, projectId: string): Promise<void>;
 };
 
-export function createLeadLinker(db: Db): LeadLinker {
+/** The one logger method the linker needs (Fastify's `app.log` fits). */
+export type LinkLog = { error(info: Record<string, unknown>, msg: string): void };
+
+export function createLeadLinker(db: Db, log?: LinkLog): LeadLinker {
   const repo = createLeadsRepository(db);
   return {
     async assertLinkable(orgId, leadId) {
@@ -68,19 +72,21 @@ export function createLeadLinker(db: Db): LeadLinker {
       if (!lead) throw new AppError(404, MESSAGES_LINK.notFound);
       if (lead.projectId) throw new AppError(409, MESSAGES_LINK.taken);
     },
+    // The project is already saved: a failure here must not answer 500, or a retry makes a duplicate.
     async link(caller, leadId, projectId) {
-      const lead = await repo.find(caller.orgId, leadId);
-      if (!lead) throw new AppError(404, MESSAGES_LINK.notFound);
-      const code = await repo.projectCode(caller.orgId, projectId);
-      await markWon(
-        repo,
-        lead,
-        { id: projectId, code },
-        {
-          createdBy: caller.userId,
-          createdByName: caller.userName,
-        }
-      );
+      try {
+        const lead = await repo.find(caller.orgId, leadId);
+        if (!lead) throw new Error("lead vanished before link");
+        const code = await repo.projectCode(caller.orgId, projectId);
+        await markWon(
+          repo,
+          lead,
+          { id: projectId, code },
+          { createdBy: caller.userId, createdByName: caller.userName }
+        );
+      } catch (err) {
+        log?.error({ orgId: caller.orgId, leadId, projectId, err }, "lead link failed");
+      }
     },
   };
 }

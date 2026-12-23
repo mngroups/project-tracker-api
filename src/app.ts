@@ -464,7 +464,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       provisioner,
       billingTriggers.onStatusChange,
       staffEmail.projectCreated,
-      createLeadLinker(opts.db)
+      createLeadLinker(opts.db, app.log)
     ),
   });
   await app.register(milestoneRoutes, { service: milestonesService });
