@@ -1,7 +1,7 @@
 // Creates "Calon client" leads from intakes that have none: `pnpm db:backfill-leads`.
 // Idempotent: intakes it handled carry a lead_id, so a second run finds nothing. Prints counts only.
 import { fileURLToPath } from "node:url";
-import { and, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../src/db/client.js";
 import { intakes, leadActivities, leads } from "../src/db/schema/index.js";
 import { type BackfillIntake, groupIntakes, planLead } from "../src/features/leads/backfill.js";
@@ -56,6 +56,8 @@ export async function backfillLeads(db: Db): Promise<BackfillResult> {
           .set({ leadId })
           .where(
             and(
+              eq(intakes.orgId, orgId),
+              isNull(intakes.leadId),
               inArray(
                 intakes.id,
                 group.map((g) => g.id)

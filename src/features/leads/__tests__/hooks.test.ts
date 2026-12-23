@@ -176,6 +176,25 @@ describe("public discovery", () => {
     expect(fresh).toMatchObject({ source: "instagram", stage: "discovery_done", ownerId: null });
     expect((await db.select().from(intakes))[0]?.leadId).toBe(fresh?.id);
     expect((await leadRow(won.id)).stage).toBe("won");
+    const notes = await db
+      .select()
+      .from(leadActivities)
+      .where(eq(leadActivities.leadId, fresh?.id as string));
+    expect(notes.map((n) => n.body)).toContain(
+      "Pernah jadi calon client sebelumnya (Jadi project)"
+    );
+  });
+
+  it("notes an earlier lost lead on the new one", async () => {
+    const lost = await newLead({ whatsapp: "6281234567890" });
+    await db.update(leads).set({ stage: "lost", lostReason: "Mahal" }).where(eq(leads.id, lost.id));
+    await submit(await link(), person({ email: "baru@maju.id", whatsapp: "081234567890" }));
+    const fresh = (await db.select().from(leads)).find((l) => l.id !== lost.id);
+    const notes = await db
+      .select()
+      .from(leadActivities)
+      .where(eq(leadActivities.leadId, fresh?.id as string));
+    expect(notes.map((n) => n.body)).toContain("Pernah jadi calon client sebelumnya (Batal)");
   });
 
   it("falls back to source lainnya for an unknown how_found", async () => {

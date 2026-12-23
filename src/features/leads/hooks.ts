@@ -109,11 +109,25 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
         if (!lead) {
           lead = await repo.findOpenLeadByContact(orgId, intake.contactEmail, intake.contactPhone);
           if (!lead) {
+            const earlier = await repo.findClosedLeadByContact(
+              orgId,
+              intake.contactEmail,
+              intake.contactPhone
+            );
             lead = await createFor(
               repo,
               intake,
               oneOf(LEAD_SOURCES, str(intake.answers.how_found)) ?? "lainnya"
             );
+            // Decision 4: a returning person gets a fresh lead that points back at the closed one.
+            if (earlier) {
+              await note(
+                repo,
+                orgId,
+                lead.id,
+                `Pernah jadi calon client sebelumnya (${STAGE_LABELS[earlier.stage]})`
+              );
+            }
           }
           await repo.linkIntake(orgId, intakeId, lead.id);
         }

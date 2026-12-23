@@ -69,28 +69,16 @@ export function createLeadsRepository(db: Db) {
       emailAddress: string,
       whatsapp: string
     ): Promise<LeadRow | null> {
-      const mail = emailAddress.trim().toLowerCase();
-      const digits = whatsapp.replace(/\D/g, "");
-      const matches: SQL[] = [];
-      if (mail) matches.push(sql`lower(${leads.email}) = ${mail}`);
-      if (digits) {
-        matches.push(
-          inArray(
-            sql<string>`regexp_replace(${leads.whatsapp}, '\\D', '', 'g')`,
-            phoneVariants(digits)
-          )
-        );
-      }
-      if (matches.length === 0) return null;
-      const [row] = await db
-        .select()
-        .from(leads)
-        .where(
-          and(eq(leads.orgId, orgId), notInArray(leads.stage, [...CLOSED_STAGES]), or(...matches))
-        )
-        .orderBy(desc(leads.updatedAt), desc(leads.id))
-        .limit(1);
-      return row ?? null;
+      return findByContact(db, orgId, emailAddress, whatsapp, "open");
+    },
+
+    /** The most recently updated won or lost lead with this email or WhatsApp, for a returning person. */
+    async findClosedLeadByContact(
+      orgId: string,
+      emailAddress: string,
+      whatsapp: string
+    ): Promise<LeadRow | null> {
+      return findByContact(db, orgId, emailAddress, whatsapp, "closed");
     },
 
     /** An intake with the kind of its link, for the hooks. */
@@ -179,3 +167,37 @@ export function createLeadsRepository(db: Db) {
 }
 
 export type LeadsRepository = ReturnType<typeof createLeadsRepository>;
+
+/**
+ * The most recently updated lead with this email (any case) or this WhatsApp number (any of `+62`/`62`/`0`),
+ * either still in the pipeline ("open") or won/lost ("closed"). `null` when neither is given or nothing matches.
+ */
+async function findByContact(
+  db: Db,
+  orgId: string,
+  emailAddress: string,
+  whatsapp: string,
+  state: "open" | "closed"
+): Promise<LeadRow | null> {
+  const mail = emailAddress.trim().toLowerCase();
+  const digits = whatsapp.replace(/\D/g, "");
+  const matches: SQL[] = [];
+  if (mail) matches.push(sql`lower(${leads.email}) = ${mail}`);
+  if (digits) {
+    matches.push(
+      inArray(sql<string>`regexp_replace(${leads.whatsapp}, '\\D', '', 'g')`, phoneVariants(digits))
+    );
+  }
+  if (matches.length === 0) return null;
+  const stage =
+    state === "open"
+      ? notInArray(leads.stage, [...CLOSED_STAGES])
+      : inArray(leads.stage, [...CLOSED_STAGES]);
+  const [row] = await db
+    .select()
+    .from(leads)
+    .where(and(eq(leads.orgId, orgId), stage, or(...matches)))
+    .orderBy(desc(leads.updatedAt), desc(leads.id))
+    .limit(1);
+  return row ?? null;
+}
