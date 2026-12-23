@@ -398,7 +398,7 @@ describe("slot uniqueness at the database", () => {
     const { link } = await repo.createInvite(ORG_A, "pm-1", "x", {});
     await repo.insertSubmitted(ORG_A, link.id, values(1));
     await expect(repo.insertSubmitted(ORG_A, link.id, values(2))).rejects.toMatchObject({
-      statusCode: 409,
+      code: 409,
       message: TAKEN,
     });
     expect(await db.select().from(intakes).where(eq(intakes.status, "submitted"))).toHaveLength(1);
@@ -411,7 +411,7 @@ describe("slot uniqueness at the database", () => {
     const second = await repo.createInvite(ORG_A, "pm-1", "b", {});
     await repo.submitDraft(ORG_A, first.intake.id, values(1));
     await expect(repo.submitDraft(ORG_A, second.intake.id, values(2))).rejects.toMatchObject({
-      statusCode: 409,
+      code: 409,
       message: TAKEN,
     });
     const [row] = await db.select().from(intakes).where(eq(intakes.id, second.intake.id));
