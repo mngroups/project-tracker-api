@@ -6,8 +6,8 @@ import {
   type LeadRow,
 } from "../../db/schema/index.js";
 import { formatWib } from "../calendar/slots.js";
+import { markWon, STAGE_LABELS } from "./link.js";
 import { createLeadsRepository, type LeadsRepository } from "./repository.js";
-import { STAGE_LABELS } from "./service.js";
 
 type Log = { error(obj: object, msg: string): void };
 type Stage = LeadRow["stage"];
@@ -48,8 +48,14 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
     }
   }
 
-  async function note(repo: LeadsRepository, orgId: string, leadId: string, body: string) {
-    await repo.insertActivity({ orgId, leadId, kind: "system", body, ...SYSTEM });
+  async function note(
+    repo: LeadsRepository,
+    orgId: string,
+    leadId: string,
+    body: string,
+    stage: Stage
+  ) {
+    await repo.insertActivity({ orgId, leadId, kind: "system", stage, body, ...SYSTEM });
   }
 
   /** Moves the lead to `to` when it is in one of `from`, and records the change. Always bumps updatedAt. */
@@ -68,6 +74,7 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
       orgId: lead.orgId,
       leadId: lead.id,
       kind: "stage_change",
+      stage: to,
       body: `Tahap: ${STAGE_LABELS[lead.stage]} → ${STAGE_LABELS[to]}`,
       ...SYSTEM,
     });
@@ -99,7 +106,7 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
         if (intake.formVersion === "website-lead-v1") {
           const lead = await createFor(repo, intake, "website");
           await repo.linkIntake(orgId, intakeId, lead.id);
-          await note(repo, orgId, lead.id, "Masuk dari form website");
+          await note(repo, orgId, lead.id, "Masuk dari form website", lead.stage);
           return;
         }
 
@@ -125,14 +132,15 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
                 repo,
                 orgId,
                 lead.id,
-                `Pernah jadi calon client sebelumnya (${STAGE_LABELS[earlier.stage]})`
+                `Pernah jadi calon client sebelumnya (${STAGE_LABELS[earlier.stage]})`,
+                lead.stage
               );
             }
           }
           await repo.linkIntake(orgId, intakeId, lead.id);
         }
         if (!lead) return;
-        await note(repo, orgId, lead.id, "Mengisi formulir discovery");
+        await note(repo, orgId, lead.id, "Mengisi formulir discovery", lead.stage);
         // With a booking, the booking hook sets "dijadwalkan" instead.
         await advance(repo, lead, intake.meetingStart ? [] : BEFORE_DISCOVERY, "discovery_done");
       });
@@ -144,7 +152,7 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
         const intake = await repo.findIntake(orgId, intakeId);
         const lead = intake?.leadId ? await repo.find(orgId, intake.leadId) : null;
         if (!lead) return;
-        await note(repo, orgId, lead.id, `Discovery dijadwalkan ${formatWib(start)}`);
+        await note(repo, orgId, lead.id, `Discovery dijadwalkan ${formatWib(start)}`, lead.stage);
         await advance(repo, lead, BEFORE_BOOKING, "discovery_scheduled");
       });
     },
@@ -162,17 +170,7 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
           const lead = intake?.leadId ? await repo.find(orgId, intake.leadId) : null;
           if (!lead) return;
           const code = await repo.projectCode(orgId, projectId);
-          await repo.updateLead(orgId, lead.id, { stage: "won", projectId, lostReason: null });
-          await note(repo, orgId, lead.id, `Jadi project ${code ?? ""}`.trim());
-          if (lead.stage !== "won") {
-            await repo.insertActivity({
-              orgId,
-              leadId: lead.id,
-              kind: "stage_change",
-              body: `Tahap: ${STAGE_LABELS[lead.stage]} → ${STAGE_LABELS.won}`,
-              ...SYSTEM,
-            });
-          }
+          await markWon(repo, lead, { id: projectId, code }, SYSTEM);
         },
         tx
       );
@@ -182,8 +180,9 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
     async onRejected(orgId: string, intakeId: string, reason: string): Promise<void> {
       await guarded("lead hook failed: rejected", { orgId, intakeId }, async (repo) => {
         const intake = await repo.findIntake(orgId, intakeId);
-        if (!intake?.leadId) return;
-        await note(repo, orgId, intake.leadId, `Formulir ditolak: ${reason}`);
+        const lead = intake?.leadId ? await repo.find(orgId, intake.leadId) : null;
+        if (!lead) return;
+        await note(repo, orgId, lead.id, `Formulir ditolak: ${reason}`, lead.stage);
       });
     },
   };

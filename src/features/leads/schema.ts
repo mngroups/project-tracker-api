@@ -42,6 +42,7 @@ export const patchBodySchema = z.object({
   platform: z.enum(LEAD_PLATFORMS).nullable().optional(),
   stage: z.enum(LEAD_STAGES).optional(),
   lost_reason: text(500).nullable().optional(),
+  notes: text(5000).optional(),
   next_follow_up_on: date.nullable().optional(),
 });
 
@@ -71,6 +72,7 @@ export const leadListSchema = z.object({ items: z.array(leadSummarySchema) });
 export const activitySchema = z.object({
   id: z.string(),
   kind: z.enum(LEAD_ACTIVITY_KINDS),
+  stage: z.enum(LEAD_STAGES).nullable(),
   body: z.string(),
   created_by: z.string(),
   created_by_name: z.string(),
@@ -90,6 +92,7 @@ export const leadDetailSchema = z.object({
   ...summaryFields,
   services: z.array(z.string()),
   lost_reason: z.string().nullable(),
+  notes: z.string(),
   owner_id: z.string().nullable(),
   project_id: z.string().nullable(),
   project_code: z.string().nullable(),

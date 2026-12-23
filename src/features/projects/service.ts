@@ -3,6 +3,7 @@ import type { Caller } from "../../auth-context.js";
 import type { MilestoneRow, ProjectRow, TaskRow } from "../../db/schema/index.js";
 import { type AuthProvisioner, ProvisioningError } from "../../integrations/auth-provisioning.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
+import type { LeadLinker } from "../leads/link.js";
 import { assertClientProject, hasClientFields, KIND_MESSAGES } from "./kind.js";
 import { isOverdue, progressOf } from "./progress.js";
 import {
@@ -30,6 +31,7 @@ export const MESSAGES = {
   notFound: "Data tidak ditemukan",
   codeConflict: "Gagal membuat kode project karena bentrok dengan project lain. Coba lagi.",
   dateOrder: "Tanggal target tidak boleh sebelum tanggal mulai",
+  leadForbidden: "Anda tidak punya izin menghubungkan calon client",
   provisioningFailed: "Gagal membuat akun klien, coba lagi",
 } as const;
 
@@ -105,7 +107,9 @@ export function createProjectsService(
     to: ProjectRow["status"]
   ) => Promise<void>,
   /** After a project is created and committed: tells the org's Project Managers. Never throws. */
-  onCreated?: (caller: Caller, projectId: string) => Promise<void>
+  onCreated?: (caller: Caller, projectId: string) => Promise<void>,
+  /** Links a project to the calon client it came from (`lead_id` in the create body). */
+  leads?: LeadLinker
 ) {
   async function detail(caller: Caller, row: ProjectRow): Promise<Project> {
     const [ms, ts] = await Promise.all([
@@ -252,6 +256,11 @@ export function createProjectsService(
       if (body.kind === "internal" && hasClientFields(body)) {
         throw new AppError(422, KIND_MESSAGES.clientOnly);
       }
+      if (body.lead_id) {
+        if (body.kind === "internal") throw new AppError(422, KIND_MESSAGES.leadIsClient);
+        if (!caller.canManageIntakes) throw new AppError(403, MESSAGES.leadForbidden);
+        await leads?.assertLinkable(caller.orgId, body.lead_id);
+      }
       try {
         const template = body.template_id ? findTemplate(body.template_id) : undefined;
         const row = await repo.insert(
@@ -264,6 +273,7 @@ export function createProjectsService(
           },
           template?.milestones
         );
+        if (body.lead_id) await leads?.link(caller, body.lead_id, row.id);
         await onCreated?.(caller, row.id);
         return await detail(caller, row);
       } catch (err) {

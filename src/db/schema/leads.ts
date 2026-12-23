@@ -42,6 +42,7 @@ export const leads = pgTable(
     platform: text("platform", { enum: LEAD_PLATFORMS }),
     stage: text("stage", { enum: LEAD_STAGES }).notNull().default("new"),
     lostReason: varchar("lost_reason", { length: 500 }),
+    notes: varchar("notes", { length: 5000 }).notNull().default(""),
     ownerId: text("owner_id"),
     ownerName: text("owner_name"),
     nextFollowUpOn: date("next_follow_up_on", { mode: "string" }),
@@ -75,6 +76,8 @@ export const leadActivities = pgTable(
       .notNull()
       .references(() => leads.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: LEAD_ACTIVITY_KINDS }).notNull(),
+    /** The lead's stage when written (the new stage for a change); null on older rows. */
+    stage: text("stage", { enum: LEAD_STAGES }),
     body: varchar("body", { length: 2000 }).notNull(),
     createdBy: text("created_by").notNull(),
     createdByName: text("created_by_name").notNull(),
@@ -82,6 +85,10 @@ export const leadActivities = pgTable(
   },
   (t) => [
     check("lead_activities_kind_check", sql`${t.kind} in (${quoted(LEAD_ACTIVITY_KINDS)})`),
+    check(
+      "lead_activities_stage_check",
+      sql`${t.stage} is null or ${t.stage} in (${quoted(LEAD_STAGES)})`
+    ),
     index("lead_activities_lead_idx").on(t.leadId, t.createdAt.desc()),
   ]
 );
