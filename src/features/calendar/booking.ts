@@ -13,9 +13,15 @@ export const MESSAGES_BOOKING = {
 } as const;
 
 export type Booking = {
-  freeSlots(orgId: string): Promise<{ available: boolean; slotMinutes: number; slots: Date[] }>;
+  /** `access` is the token fetched for the lookup; pass it to `book` to skip a second refresh. */
+  freeSlots(orgId: string): Promise<{
+    available: boolean;
+    slotMinutes: number;
+    slots: Date[];
+    access?: string;
+  }>;
   /** Creates the Calendar event. Throws `GoogleCalendarError`; `null` when there is no connection. */
-  book(orgId: string, intake: IntakeRow): Promise<{ eventId: string } | null>;
+  book(orgId: string, intake: IntakeRow, access?: string): Promise<{ eventId: string } | null>;
   markError(orgId: string, message: string): Promise<void>;
 };
 
@@ -60,6 +66,7 @@ export function createBooking(deps: {
           available: true,
           slotMinutes: settings.slotMinutes,
           slots: computeSlots({ now: at, settings, busy, taken }),
+          access,
         };
       } catch (err) {
         await calendar.setLastError(orgId, errorCopy(err));
@@ -67,12 +74,13 @@ export function createBooking(deps: {
       }
     },
 
-    async book(orgId, intake) {
+    async book(orgId, intake, token) {
       const row = await calendar.find(orgId);
       if (!row || !intake.meetingStart || !intake.meetingEnd) return null;
       const a = intake.answers;
       const media = str(a.meeting_media);
-      const access = await google.accessToken(decryptToken(row.refreshTokenEnc, tokenKey));
+      const access =
+        token ?? (await google.accessToken(decryptToken(row.refreshTokenEnc, tokenKey)));
       const event = await google.insertEvent(access, row.calendarId, {
         summary: `Discovery: ${intake.companyName || intake.contactName}`,
         description: [

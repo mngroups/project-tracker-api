@@ -4,6 +4,7 @@ import type { Presigner } from "../../app.js";
 import type { IntakeAttachmentRow, IntakeLinkRow, IntakeRow } from "../../db/schema/index.js";
 import { GoogleCalendarError } from "../../integrations/google/calendar.js";
 import { type Booking, MESSAGES_BOOKING } from "../calendar/booking.js";
+import { DEFAULT_SETTINGS } from "../calendar/service.js";
 import { formatWib, toWibIso } from "../calendar/slots.js";
 import { isUniqueViolation } from "../projects/repository.js";
 import type { Answers } from "./forms/answers.js";
@@ -99,14 +100,15 @@ export function createPublicIntakeService(
   }
 
   /**
-   * The slot a submit asks for, checked against Marketing's calendar. `null` when none is wanted or
-   * the calendar is unavailable (the slot is then dropped from `answers`: the day and time
-   * preferences take over and must be present).
+   * The slot a submit asks for, checked against Marketing's calendar. `null` when none is wanted.
+   * When Google cannot answer (unreachable, revoked, not connected) the slot is kept unverified:
+   * the unique index still guards races and Marketing is told to invite by hand (`verified: false`).
+   * Without the feature (no booking dependency) the slot is dropped and day/time take over.
    */
   async function chooseSlot(
     l: IntakeLinkRow,
     answers: Answers
-  ): Promise<{ start: Date; end: Date } | null> {
+  ): Promise<{ start: Date; end: Date; verified: boolean; access?: string } | null> {
     const picked = answers.meeting_slot;
     if (typeof picked !== "string" || !picked) return null;
     const start = new Date(picked);
@@ -125,24 +127,33 @@ export function createPublicIntakeService(
       slots: [],
     };
     if (!free.available) {
-      delete answers.meeting_slot;
-      const filled = (v: unknown) => Array.isArray(v) && v.length > 0;
-      if (!filled(answers.meeting_days) || !filled(answers.meeting_times)) {
-        throw new AppError(422, MESSAGES_INTAKE.dayTimeRequired);
+      if (!booking) {
+        delete answers.meeting_slot;
+        const filled = (v: unknown) => Array.isArray(v) && v.length > 0;
+        if (!filled(answers.meeting_days) || !filled(answers.meeting_times)) {
+          throw new AppError(422, MESSAGES_INTAKE.dayTimeRequired);
+        }
+        return null;
       }
-      return null;
+      const minutes = free.slotMinutes || DEFAULT_SETTINGS.slotMinutes;
+      return { start, end: new Date(start.getTime() + minutes * 60_000), verified: false };
     }
     if (!free.slots.some((s) => s.getTime() === start.getTime())) {
       throw new AppError(409, MESSAGES_INTAKE.slotTaken);
     }
-    return { start, end: new Date(start.getTime() + free.slotMinutes * 60_000) };
+    return {
+      start,
+      end: new Date(start.getTime() + free.slotMinutes * 60_000),
+      verified: true,
+      ...(free.access && { access: free.access }),
+    };
   }
 
   /** Creates the Calendar event. A failure never loses the submission: it is flagged for Marketing. */
-  async function book(row: IntakeRow): Promise<void> {
+  async function book(row: IntakeRow, access?: string): Promise<void> {
     if (!booking) return;
     try {
-      const event = await booking.book(row.orgId, row);
+      const event = await booking.book(row.orgId, row, access);
       await repo.setBooking(row.orgId, row.id, {
         status: event ? "booked" : "failed",
         eventId: event?.eventId ?? null,
@@ -243,7 +254,12 @@ export function createPublicIntakeService(
         if (!submitted) throw new AppError(409, MESSAGES_INTAKE.alreadySubmitted);
         row = submitted;
       }
-      if (meeting) await book(row);
+      if (meeting?.verified) await book(row, meeting.access);
+      else if (meeting) {
+        await repo
+          .setBooking(row.orgId, row.id, { status: "failed", eventId: null })
+          .catch(() => undefined);
+      }
       await onSubmitted?.(l.orgId, row.id);
       return { id: row.id, status: row.status };
     },

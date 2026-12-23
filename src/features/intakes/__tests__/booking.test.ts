@@ -268,16 +268,36 @@ describe("booking on submit", () => {
     await boot();
     const token = await link();
     const [slot] = (await slotsOf(token)).slots as string[];
-    let calls = 0;
-    google.accessToken = async () => {
-      if (++calls > 1) throw new GoogleCalendarError("revoked", "revoked");
-      return "access";
+    google.insertEvent = async () => {
+      throw new GoogleCalendarError("revoked", "revoked");
     };
     expect((await submit(token, person(11, { meeting_slot: slot }))).statusCode).toBe(200);
     const [row] = await db.select().from(intakes);
     expect(row?.bookingStatus).toBe("failed");
     const [conn] = await db.select().from(calendarConnections);
     expect(conn?.lastError).toBe(REVOKED);
+  });
+
+  it("fetches the access token once per submit and reuses it for the event", async () => {
+    await boot();
+    const token = await link();
+    const [slot] = (await slotsOf(token)).slots as string[];
+    let calls = 0;
+    const seen: unknown[] = [];
+    google.accessToken = async () => `access-${++calls}`;
+    google.freeBusy = async (t: unknown) => {
+      seen.push(t);
+      return [];
+    };
+    const insert = google.insertEvent;
+    google.insertEvent = async (t: unknown, ...rest: unknown[]) => {
+      seen.push(t);
+      return insert(t, ...rest);
+    };
+    expect((await submit(token, person(40, { meeting_slot: slot }))).statusCode).toBe(200);
+    expect(calls).toBe(1);
+    expect(seen).toEqual(["access-1", "access-1"]);
+    expect((await db.select().from(intakes))[0]?.bookingStatus).toBe("booked");
   });
 });
 
@@ -288,7 +308,7 @@ describe("revoked refresh token", () => {
     };
   }
 
-  it("answers available:false, shows the error and still takes a day/time submission", async () => {
+  it("answers available:false, shows the error and keeps the slot as a failed booking", async () => {
     await boot();
     await revoke();
     const token = await link();
@@ -298,21 +318,60 @@ describe("revoked refresh token", () => {
     const res = await submit(token, person(12, { meeting_slot: "2030-01-01T10:00:00+07:00" }));
     expect(res.statusCode).toBe(200);
     const [row] = await db.select().from(intakes);
-    expect(row?.meetingStart).toBeNull();
-    expect(row?.answers).not.toHaveProperty("meeting_slot");
-    expect(row?.answers).toHaveProperty("meeting_days");
+    expect(row?.meetingStart?.getTime()).toBe(new Date("2030-01-01T10:00:00+07:00").getTime());
+    expect(row?.meetingEnd?.getTime()).toBe(new Date("2030-01-01T11:00:00+07:00").getTime());
+    expect(row?.bookingStatus).toBe("failed");
+    expect(events).toHaveLength(0);
+    const [mail] = await db.select().from(emailOutbox);
+    expect(lineOf(mail)).toContain("belum masuk Google Calendar");
   });
 
-  it("asks for day and time when the slot cannot be kept", async () => {
+  it("keeps a slot submitted without day and time when Google is revoked at submit", async () => {
+    await boot();
+    await revoke();
+    const res = await submit(
+      await link(),
+      withoutPrefs(person(13, { meeting_slot: "2030-01-01T10:00:00+07:00" }))
+    );
+    expect(res.statusCode).toBe(200);
+    expect((await db.select().from(intakes))[0]?.bookingStatus).toBe("failed");
+  });
+
+  it("keeps the slot as a failed booking when Google times out at submit", async () => {
+    await boot();
+    const token = await link();
+    const [slot] = (await slotsOf(token)).slots as string[];
+    google.freeBusy = async () => {
+      throw new GoogleCalendarError("timeout", "failed");
+    };
+    expect((await submit(token, person(41, { meeting_slot: slot }))).statusCode).toBe(200);
+    const [row] = await db.select().from(intakes);
+    expect(row?.meetingStart?.getTime()).toBe(new Date(slot as string).getTime());
+    expect(row?.bookingStatus).toBe("failed");
+    expect(events).toHaveLength(0);
+  });
+
+  it("keeps the slot as a failed booking when the calendar is not connected", async () => {
+    await boot({ connected: false });
+    const res = await submit(
+      await link(),
+      withoutPrefs(person(42, { meeting_slot: "2030-01-01T10:00:00+07:00" }))
+    );
+    expect(res.statusCode).toBe(200);
+    const [row] = await db.select().from(intakes);
+    expect(row?.meetingStart).not.toBeNull();
+    expect(row?.bookingStatus).toBe("failed");
+  });
+
+  it("still answers 409 when two unverified submits want the same slot", async () => {
     await boot();
     await revoke();
     const token = await link();
-    const res = await submit(
-      token,
-      withoutPrefs(person(13, { meeting_slot: "2030-01-01T10:00:00+07:00" }))
-    );
-    expect(res.statusCode).toBe(422);
-    expect(await db.select().from(intakes)).toHaveLength(0);
+    const slot = "2030-01-01T10:00:00+07:00";
+    expect((await submit(token, person(43, { meeting_slot: slot }))).statusCode).toBe(200);
+    const second = await submit(token, person(44, { meeting_slot: slot }));
+    expect(second.statusCode).toBe(409);
+    expect(await db.select().from(intakes)).toHaveLength(1);
   });
 
   it("clears the error once Google answers again", async () => {
