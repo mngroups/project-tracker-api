@@ -4,7 +4,7 @@ import type { Presigner } from "../../app.js";
 import type { IntakeAttachmentRow, IntakeLinkRow, IntakeRow } from "../../db/schema/index.js";
 import { GoogleCalendarError } from "../../integrations/google/calendar.js";
 import { type Booking, MESSAGES_BOOKING } from "../calendar/booking.js";
-import { formatWib } from "../calendar/slots.js";
+import { formatWib, toWibIso } from "../calendar/slots.js";
 import { isUniqueViolation } from "../projects/repository.js";
 import type { Answers } from "./forms/answers.js";
 import { sanitizeAnswers } from "./forms/answers.js";
@@ -209,7 +209,7 @@ export function createPublicIntakeService(
       return {
         available: free.available,
         slot_minutes: free.slotMinutes,
-        slots: free.slots.map((d) => d.toISOString()),
+        slots: free.slots.map(toWibIso),
       };
     },
 

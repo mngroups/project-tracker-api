@@ -90,3 +90,8 @@ export function formatWib(d: Date): string {
   const mm = String(s.getUTCMinutes()).padStart(2, "0");
   return `${DAYS[s.getUTCDay()]}, ${s.getUTCDate()} ${MONTHS[s.getUTCMonth()]} ${s.getUTCFullYear()} ${hh}.${mm} WIB`;
 }
+
+/** ISO 8601 in WIB with the fixed +07:00 offset, e.g. 2026-12-29T13:00:00+07:00. */
+export function toWibIso(d: Date): string {
+  return `${wibShift(d).toISOString().slice(0, 19)}+07:00`;
+}

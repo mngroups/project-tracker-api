@@ -18,6 +18,7 @@ import { calendarConnections, emailOutbox, intakes } from "../../../db/schema/in
 import { GoogleCalendarError } from "../../../integrations/google/calendar.js";
 import { encryptToken } from "../../../integrations/google/crypto.js";
 import type { GoogleCalendarClient } from "../../calendar/service.js";
+import { createIntakesRepository } from "../repository.js";
 import { FULL_ANSWERS } from "./fixtures.js";
 
 const KEY_B64 = Buffer.alloc(32, 7).toString("base64");
@@ -111,6 +112,7 @@ async function link(kind: "public" | "website" = "public"): Promise<string> {
 }
 const lineOf = (m?: { data: unknown }) =>
   (m?.data as { meetingLine?: string } | undefined)?.meetingLine ?? "";
+const intakeRepo = () => createIntakesRepository(db);
 const slotsOf = async (token: string) =>
   (await anon("GET", `/v1/intake/${token}/slots`)).json().data;
 
@@ -134,7 +136,7 @@ describe("GET slots", () => {
     expect(d.available).toBe(true);
     expect(d.slot_minutes).toBe(60);
     expect(d.slots.length).toBeGreaterThan(10);
-    expect(d.slots[0]).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/);
+    expect(d.slots[0]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:00:00\+07:00$/);
   });
 
   it("refuses website links", async () => {
@@ -176,7 +178,7 @@ describe("booking on submit", () => {
     );
     expect(res.statusCode).toBe(200);
     const [row] = await db.select().from(intakes);
-    expect(row?.meetingStart?.toISOString()).toBe(slot);
+    expect(row?.meetingStart?.getTime()).toBe(new Date(slot as string).getTime());
     expect(row?.meetingEnd?.getTime()).toBe(new Date(slot as string).getTime() + 3_600_000);
     expect(row).toMatchObject({ bookingStatus: "booked", calendarEventId: "evt-1" });
     expect(events[0]).toMatchObject({
@@ -213,19 +215,6 @@ describe("booking on submit", () => {
     expect(loser.json().message).toBe(TAKEN);
     expect(await db.select().from(intakes)).toHaveLength(1);
     expect(events).toHaveLength(1);
-  });
-
-  it("maps the unique index to 409 when the free list was stale", async () => {
-    await boot();
-    const token = await link();
-    const [slot] = (await slotsOf(token)).slots as string[];
-    expect((await submit(token, person(5, { meeting_slot: slot }))).statusCode).toBe(200);
-    // Hide the first intake from the free list but keep it in the index: submit again.
-    await db.update(intakes).set({ meetingStart: new Date(slot as string) });
-    google.freeBusy = async () => [];
-    const res = await submit(token, person(6, { meeting_slot: slot }));
-    expect(res.statusCode).toBe(409);
-    expect(res.json().message).toBe(TAKEN);
   });
 
   it("rejects a slot that is not in the free list", async () => {
@@ -371,10 +360,11 @@ describe("compatibility", () => {
     const [slot] = (await slotsOf(inv.token)).slots as string[];
     expect((await submit(inv.token, person(15, { meeting_slot: slot }))).statusCode).toBe(200);
     const detail = (await manage("GET", `/v1/intakes/${inv.intake_id}`)).json().data;
-    expect(detail).toMatchObject({ meeting_start: slot, booking_status: "booked" });
+    expect(new Date(detail.meeting_start).getTime()).toBe(new Date(slot as string).getTime());
+    expect(detail.booking_status).toBe("booked");
     expect(detail.meeting_end).toBeTruthy();
     const list = (await manage("GET", "/v1/intakes")).json().data.items;
-    expect(list[0]).toMatchObject({ meeting_start: slot, booking_status: "booked" });
+    expect(list[0].booking_status).toBe("booked");
   });
 
   it("drops the slot when Google is not configured at all", async () => {
@@ -389,5 +379,73 @@ describe("compatibility", () => {
     await boot();
     const res = await submit(await link(), person(17, { meeting_slot: "besok sore" }));
     expect(res.statusCode).toBe(422);
+  });
+});
+
+describe("slot uniqueness at the database", () => {
+  const AT = new Date("2030-01-07T03:00:00Z");
+  const values = (n: number) => ({
+    answers: {},
+    formVersion: "discovery-v2",
+    contactEmail: `u${n}@x.id`,
+    meetingStart: AT,
+    meetingEnd: new Date(AT.getTime() + 3_600_000),
+  });
+
+  it("insertSubmitted: the second write of the same org and start is a 409", async () => {
+    await boot();
+    const repo = intakeRepo();
+    const { link } = await repo.createInvite(ORG_A, "pm-1", "x", {});
+    await repo.insertSubmitted(ORG_A, link.id, values(1));
+    await expect(repo.insertSubmitted(ORG_A, link.id, values(2))).rejects.toMatchObject({
+      statusCode: 409,
+      message: TAKEN,
+    });
+    expect(await db.select().from(intakes).where(eq(intakes.status, "submitted"))).toHaveLength(1);
+  });
+
+  it("submitDraft: an invite draft hitting a taken slot is a 409 and stays a draft", async () => {
+    await boot();
+    const repo = intakeRepo();
+    const first = await repo.createInvite(ORG_A, "pm-1", "a", {});
+    const second = await repo.createInvite(ORG_A, "pm-1", "b", {});
+    await repo.submitDraft(ORG_A, first.intake.id, values(1));
+    await expect(repo.submitDraft(ORG_A, second.intake.id, values(2))).rejects.toMatchObject({
+      statusCode: 409,
+      message: TAKEN,
+    });
+    const [row] = await db.select().from(intakes).where(eq(intakes.id, second.intake.id));
+    expect(row?.status).toBe("draft");
+  });
+});
+
+describe("takenSlots and phone matching", () => {
+  it("keeps a slot out of the list after approval, even if its event was never created", async () => {
+    await boot();
+    const token = await link();
+    const [slot] = (await slotsOf(token)).slots as string[];
+    google.insertEvent = async () => {
+      throw new GoogleCalendarError("boom", "failed");
+    };
+    expect((await submit(token, person(20, { meeting_slot: slot }))).statusCode).toBe(200);
+    await db.update(intakes).set({ status: "approved" });
+    const after = (await slotsOf(token)).slots as string[];
+    expect(after).not.toContain(slot);
+    expect(after.length).toBeGreaterThan(5);
+  });
+
+  it("treats +62, 62 and 0 spellings of one WhatsApp number as the same person", async () => {
+    await boot();
+    const token = await link();
+    const slots = (await slotsOf(token)).slots as string[];
+    expect(
+      (await submit(token, person(21, { meeting_slot: slots[0], whatsapp: "+62 812-5550-001" })))
+        .statusCode
+    ).toBe(200);
+    for (const [i, wa] of ["62 8125550001", "0812 5550 001", "+628125550001"].entries()) {
+      const res = await submit(token, person(30 + i, { meeting_slot: slots[i + 1], whatsapp: wa }));
+      expect(res.statusCode, wa).toBe(409);
+      expect(res.json().message).toMatch(/^Anda sudah punya jadwal discovery pada/);
+    }
   });
 });

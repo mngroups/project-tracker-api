@@ -31,6 +31,12 @@ function slotTakenOnConflict(err: unknown, values: IntakeValues): never {
   throw err;
 }
 
+/** `+62812…`, `62812…` and `0812…` are the same number: match on both national spellings. */
+export function phoneVariants(digits: string): string[] {
+  const national = digits.replace(/^(62|0)/, "");
+  return [`0${national}`, `62${national}`];
+}
+
 type IntakeValues = Partial<typeof intakes.$inferInsert>;
 
 export type IntakeListRow = IntakeRow & {
@@ -233,7 +239,10 @@ export function createIntakesRepository(db: Db) {
       const who = [
         email ? eq(intakes.contactEmail, email.toLowerCase()) : undefined,
         phoneDigits
-          ? sql`regexp_replace(${intakes.contactPhone}, '[^0-9]', '', 'g') = ${phoneDigits}`
+          ? inArray(
+              sql`regexp_replace(${intakes.contactPhone}, '[^0-9]', '', 'g')`,
+              phoneVariants(phoneDigits)
+            )
           : undefined,
       ].filter((c) => c !== undefined);
       if (who.length === 0) return null;
@@ -272,7 +281,7 @@ export function createIntakesRepository(db: Db) {
         .where(
           and(
             eq(intakes.orgId, orgId),
-            eq(intakes.status, "submitted"),
+            inArray(intakes.status, ["submitted", "approved"]),
             gte(intakes.meetingStart, from),
             lt(intakes.meetingStart, to)
           )
