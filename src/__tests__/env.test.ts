@@ -68,6 +68,34 @@ describe("loadEnv", () => {
     ).not.toThrow();
   });
 
+  it("requires the Google Calendar variables all together", () => {
+    const key = Buffer.alloc(32, 1).toString("base64");
+    const full = {
+      GOOGLE_CLIENT_ID: "id",
+      GOOGLE_CLIENT_SECRET: "secret",
+      GOOGLE_REDIRECT_URI: "http://localhost:8080/cb",
+      CALENDAR_TOKEN_KEY: key,
+    };
+    expect(() => loadEnv({ ...minimal })).not.toThrow();
+    expect(() => loadEnv({ ...minimal, ...full })).not.toThrow();
+    expect(() => loadEnv({ ...minimal, GOOGLE_CLIENT_ID: "id" })).toThrow(/GOOGLE_CLIENT_SECRET: /);
+    const { CALENDAR_TOKEN_KEY: _omit, ...noKey } = full;
+    expect(() => loadEnv({ ...minimal, ...noKey })).toThrow(/CALENDAR_TOKEN_KEY: /);
+  });
+
+  it("rejects a CALENDAR_TOKEN_KEY that is not 32 bytes", () => {
+    const short = Buffer.alloc(16, 1).toString("base64");
+    expect(() =>
+      loadEnv({
+        ...minimal,
+        GOOGLE_CLIENT_ID: "id",
+        GOOGLE_CLIENT_SECRET: "secret",
+        GOOGLE_REDIRECT_URI: "http://localhost:8080/cb",
+        CALENDAR_TOKEN_KEY: short,
+      })
+    ).toThrow(/CALENDAR_TOKEN_KEY: /);
+  });
+
   it("names a missing variable without echoing any value", () => {
     const { DATABASE_URL: _omit, ...rest } = minimal;
     let message = "";

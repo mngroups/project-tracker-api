@@ -97,6 +97,13 @@ export const envSchema = z
     // Base URL of the FE for links in emails; defaults to the first CORS origin.
     APP_URL: z.url().optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
+
+    // Google Calendar (Discovery booking). All four or none. CALENDAR_TOKEN_KEY is a
+    // base64 AES-256 key (32 bytes) that seals refresh tokens and signs the OAuth state.
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    GOOGLE_REDIRECT_URI: z.url().optional(),
+    CALENDAR_TOKEN_KEY: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
@@ -104,6 +111,30 @@ export const envSchema = z
         code: "custom",
         path: [env.S3_ACCESS_KEY_ID ? "S3_SECRET_ACCESS_KEY" : "S3_ACCESS_KEY_ID"],
         message: "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together",
+      });
+    }
+    const google = [
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+      "GOOGLE_REDIRECT_URI",
+      "CALENDAR_TOKEN_KEY",
+    ] as const;
+    const googleSet = google.filter((name) => Boolean(env[name]));
+    if (googleSet.length > 0 && googleSet.length < google.length) {
+      for (const name of google.filter((n) => !env[n])) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message:
+            "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and CALENDAR_TOKEN_KEY must be set together",
+        });
+      }
+    }
+    if (env.CALENDAR_TOKEN_KEY && Buffer.from(env.CALENDAR_TOKEN_KEY, "base64").length !== 32) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["CALENDAR_TOKEN_KEY"],
+        message: "CALENDAR_TOKEN_KEY must be base64 of exactly 32 bytes",
       });
     }
     if (env.EMAIL_ENABLED && !env.EMAIL_LINK_SECRET) {
