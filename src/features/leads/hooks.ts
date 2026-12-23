@@ -106,7 +106,7 @@ export function createLeadHooks(deps: { db: Db; log?: Log }) {
         let lead: LeadRow | null = intake.leadId
           ? ((await repo.find(orgId, intake.leadId)) ?? null)
           : null;
-        if (!lead && intake.linkKind === "public") {
+        if (!lead) {
           lead = await repo.findOpenLeadByContact(orgId, intake.contactEmail, intake.contactPhone);
           if (!lead) {
             lead = await createFor(

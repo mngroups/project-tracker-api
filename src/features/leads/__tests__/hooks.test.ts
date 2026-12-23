@@ -223,6 +223,27 @@ describe("invite", () => {
   });
 });
 
+describe("invite without a lead", () => {
+  const plainInvite = async () =>
+    (await manage("POST", "/v1/intake-links", { kind: "invite", label: "Pak Budi" })).json().data
+      .token as string;
+
+  it("matches an open lead by email", async () => {
+    const lead = await newLead({ email: "budi@maju.id" });
+    await submit(await plainInvite(), person());
+    expect(await db.select().from(leads)).toHaveLength(1);
+    expect((await db.select().from(intakes))[0]?.leadId).toBe(lead.id);
+    expect((await leadRow(lead.id)).stage).toBe("discovery_done");
+  });
+
+  it("creates a lead when none matches", async () => {
+    await submit(await plainInvite(), person({ how_found: "referral" }));
+    const [lead] = await db.select().from(leads);
+    expect(lead).toMatchObject({ source: "referral", stage: "discovery_done" });
+    expect((await db.select().from(intakes))[0]?.leadId).toBe(lead?.id);
+  });
+});
+
 describe("decisions", () => {
   const invited = async () => {
     const lead = await newLead({ email: "x@y.id" });
