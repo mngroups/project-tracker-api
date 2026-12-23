@@ -48,6 +48,12 @@ describe("playbookToTemplates", () => {
     expect(() => playbookToTemplates([platform(), platform()])).toThrow(/duplicate.*omza-tumbuh/);
   });
 
+  it("throws when a generated id is already taken by a hand-written template", () => {
+    expect(() => playbookToTemplates([platform()], ["omza-tumbuh"])).toThrow(
+      /duplicate.*omza-tumbuh/
+    );
+  });
+
   it("throws when a task title exceeds 200 chars", () => {
     const phases = [{ title: "P", goal: "G", steps: [{ title: "x".repeat(201) }] }];
     expect(() => playbookToTemplates([platform({ playbooks: [pkg({ phases })] })])).toThrow(/200/);

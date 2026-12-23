@@ -24,9 +24,15 @@ function check(value: string, max: number, what: string, id: string): string {
   return value;
 }
 
-/** One template per playbook package: phases become milestones, steps internal tasks. */
-export function playbookToTemplates(platforms: PlaybookPlatform[]): ProjectTemplate[] {
-  const seen = new Set<string>();
+/**
+ * One template per playbook package: phases become milestones, steps internal tasks.
+ * `takenIds` are the hand-written templates' ids, which a generated one must not reuse.
+ */
+export function playbookToTemplates(
+  platforms: PlaybookPlatform[],
+  takenIds: readonly string[] = []
+): ProjectTemplate[] {
+  const seen = new Set<string>(takenIds);
   const templates: ProjectTemplate[] = [];
   for (const platform of platforms) {
     for (const playbook of platform.playbooks) {

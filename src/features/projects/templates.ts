@@ -15,7 +15,7 @@ export type ProjectTemplate = {
   milestones: TemplateMilestone[];
 };
 
-const HAND_WRITTEN_TEMPLATES = [
+export const HAND_WRITTEN_TEMPLATES = [
   {
     id: "pengembangan-aplikasi",
     name: "Pengembangan aplikasi",
