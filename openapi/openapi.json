@@ -674,6 +674,22 @@
                               "project_id": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "meeting_start": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "meeting_end": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "booking_status": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "booked",
+                                  "failed"
+                                ]
                               }
                             },
                             "required": [
@@ -689,7 +705,10 @@
                               "files_count",
                               "submitted_at",
                               "created_at",
-                              "project_id"
+                              "project_id",
+                              "meeting_start",
+                              "meeting_end",
+                              "booking_status"
                             ],
                             "additionalProperties": false
                           }
@@ -837,6 +856,22 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "meeting_start": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "meeting_end": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "booking_status": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "booked",
+                            "failed"
+                          ]
+                        },
                         "contact_phone": {
                           "type": "string"
                         },
@@ -894,7 +929,8 @@
                                             "multi",
                                             "checklist_assets",
                                             "date_or_flexible",
-                                            "priority_per_choice"
+                                            "priority_per_choice",
+                                            "slot"
                                           ]
                                         },
                                         "required": {
@@ -951,6 +987,9 @@
                                           "type": "number"
                                         },
                                         "priority_of": {
+                                          "type": "string"
+                                        },
+                                        "required_unless": {
                                           "type": "string"
                                         }
                                       },
@@ -1051,6 +1090,9 @@
                         "submitted_at",
                         "created_at",
                         "project_id",
+                        "meeting_start",
+                        "meeting_end",
+                        "booking_status",
                         "contact_phone",
                         "form_version",
                         "form",

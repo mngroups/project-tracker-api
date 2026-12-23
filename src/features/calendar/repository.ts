@@ -42,6 +42,14 @@ export function createCalendarRepository(db: Db) {
         });
     },
 
+    /** The last Google failure shown on the connection (null clears it). */
+    async setLastError(orgId: string, message: string | null): Promise<void> {
+      await db
+        .update(calendarConnections)
+        .set({ lastError: message })
+        .where(eq(calendarConnections.orgId, orgId));
+    },
+
     async updateSettings(orgId: string, values: SettingsValues): Promise<boolean> {
       const rows = await db
         .update(calendarConnections)

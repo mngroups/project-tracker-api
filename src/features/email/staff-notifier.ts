@@ -10,6 +10,7 @@ import {
 } from "../../db/schema/index.js";
 import type { AuthDirectory } from "../../integrations/auth-directory.js";
 import { PERMISSIONS } from "../../permissions.js";
+import { formatWib } from "../calendar/slots.js";
 import { createEmailRepository, type NewEmail } from "./repository.js";
 
 type Log = { error(obj: object, msg: string): void };
@@ -77,6 +78,12 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
         projectTitle: i.projectTitle,
         source: row.linkKind ?? "public",
         submittedOn: jakartaDate(i.submittedAt ?? i.createdAt),
+        ...(i.meetingStart && {
+          meetingLine:
+            i.bookingStatus === "booked"
+              ? `Jadwal discovery: ${formatWib(i.meetingStart)}`
+              : `Jadwal ${formatWib(i.meetingStart)} belum masuk Google Calendar — buat undangan secara manual.`,
+        }),
         href: `${deps.appUrl}/calon-project/${intakeId}`,
         fromName: await fromName(orgId),
         // Marketing can answer the lead straight from their inbox.

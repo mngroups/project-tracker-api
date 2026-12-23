@@ -12,6 +12,7 @@ export const QUESTION_TYPES = [
   "checklist_assets",
   "date_or_flexible",
   "priority_per_choice",
+  "slot",
 ] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
@@ -35,6 +36,8 @@ export type Question = {
   maxLength?: number;
   /** `priority_per_choice` only: the multi question whose chosen options get a priority. */
   priorityOf?: string;
+  /** Required only while the answer to this question is empty (e.g. day/time preferences when no slot is picked). */
+  requiredUnless?: string;
 };
 
 export type Step = { id: string; title: string; description?: string; questions: Question[] };
@@ -61,6 +64,7 @@ export const DEFAULT_MAX_LENGTH: Record<QuestionType, number> = {
   checklist_assets: 500,
   date_or_flexible: 10,
   priority_per_choice: 20,
+  slot: 40,
 };
 export const OTHER_MAX_LENGTH = 200;
 export const MAX_CHOICES = 20;

@@ -40,6 +40,7 @@ import { billingRoutes } from "./features/billing/routes.js";
 import type { LetterheadLayout } from "./features/billing/schema.js";
 import { createBillingService } from "./features/billing/service.js";
 import { createBillingTriggers } from "./features/billing/triggers.js";
+import { createBooking } from "./features/calendar/booking.js";
 import { createCalendarRepository } from "./features/calendar/repository.js";
 import { calendarRoutes } from "./features/calendar/routes.js";
 import { createCalendarService, type GoogleCalendarClient } from "./features/calendar/service.js";
@@ -299,15 +300,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   );
   const presignerFor =
     opts.presignerFor ?? ((keyPrefix: string) => presignerFromEnv(env, keyPrefix));
-  await app.register(publicIntakeRoutes, {
-    service: createPublicIntakeService(
-      intakesRepo,
-      presignerFor,
-      { maxBytes: env.UPLOAD_MAX_BYTES, allowedTypes: env.UPLOAD_ALLOWED_TYPES },
-      staffEmail.intakeSubmitted
-    ),
-  });
-  await app.register(intakeRoutes, { service: intakesService });
   const googleCalendar =
     opts.googleCalendar ??
     (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_OAUTH_REDIRECT_URI
@@ -317,14 +309,35 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
           redirectUri: env.GOOGLE_OAUTH_REDIRECT_URI,
         })
       : undefined);
+  const calendarTokenKey = env.CALENDAR_TOKEN_KEY
+    ? Buffer.from(env.CALENDAR_TOKEN_KEY, "base64")
+    : undefined;
+  const appUrlForLinks = env.APP_URL ?? env.CORS_ORIGINS[0] ?? "";
+  const booking =
+    googleCalendar && calendarTokenKey
+      ? createBooking({
+          calendar: createCalendarRepository(opts.db),
+          intakes: intakesRepo,
+          google: googleCalendar,
+          tokenKey: calendarTokenKey,
+          appUrl: appUrlForLinks,
+        })
+      : undefined;
+  await app.register(publicIntakeRoutes, {
+    service: createPublicIntakeService(
+      intakesRepo,
+      presignerFor,
+      { maxBytes: env.UPLOAD_MAX_BYTES, allowedTypes: env.UPLOAD_ALLOWED_TYPES },
+      staffEmail.intakeSubmitted,
+      booking
+    ),
+  });
+  await app.register(intakeRoutes, { service: intakesService });
   await app.register(calendarRoutes, {
     service: createCalendarService({
       repo: createCalendarRepository(opts.db),
       ...(googleCalendar &&
-        env.CALENDAR_TOKEN_KEY && {
-          google: googleCalendar,
-          tokenKey: Buffer.from(env.CALENDAR_TOKEN_KEY, "base64"),
-        }),
+        calendarTokenKey && { google: googleCalendar, tokenKey: calendarTokenKey }),
     }),
     appUrl: env.APP_URL ?? env.CORS_ORIGINS[0] ?? "",
   });

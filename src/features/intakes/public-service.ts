@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "@mono/server-kit";
 import type { Presigner } from "../../app.js";
 import type { IntakeAttachmentRow, IntakeLinkRow, IntakeRow } from "../../db/schema/index.js";
+import { GoogleCalendarError } from "../../integrations/google/calendar.js";
+import { type Booking, MESSAGES_BOOKING } from "../calendar/booking.js";
+import { formatWib } from "../calendar/slots.js";
 import { isUniqueViolation } from "../projects/repository.js";
 import type { Answers } from "./forms/answers.js";
 import { sanitizeAnswers } from "./forms/answers.js";
@@ -13,7 +16,7 @@ import {
   serializeForm,
 } from "./forms/index.js";
 import type { FormSpec } from "./forms/spec.js";
-import { hashToken, type IntakesRepository } from "./repository.js";
+import { hashToken, type IntakesRepository, SLOT_TAKEN } from "./repository.js";
 import {
   type CommitBody,
   type DraftBody,
@@ -35,6 +38,9 @@ export const MESSAGES_INTAKE = {
   notFound: "Data tidak ditemukan",
   formNotAllowed: "Formulir ini tidak bisa dikirim lewat tautan ini",
   websiteOnly: "Tautan ini hanya untuk formulir di website",
+  slotTaken: SLOT_TAKEN,
+  dayTimeRequired: "Pilih hari dan waktu yang diinginkan",
+  alreadyBooked: (when: string) => `Anda sudah punya jadwal discovery pada ${when}`,
 } as const;
 
 /**
@@ -43,7 +49,7 @@ export const MESSAGES_INTAKE = {
  */
 const FORMS_OF: Record<IntakeLinkRow["kind"], readonly SubmitBody["form_version"][]> = {
   public: FORM_VERSIONS,
-  invite: [CURRENT_FORM_VERSION],
+  invite: ["discovery-v1", "discovery-v2"],
   website: ["website-lead-v1"],
 };
 
@@ -69,7 +75,9 @@ export function createPublicIntakeService(
   presignerFor: (keyPrefix: string) => FilePresigner,
   limits: { maxBytes: number; allowedTypes: readonly string[] },
   /** After a calon project is submitted: tells the org's Marketing and PMs. Never throws. */
-  onSubmitted?: (orgId: string, intakeId: string) => Promise<void>
+  onSubmitted?: (orgId: string, intakeId: string) => Promise<void>,
+  /** Marketing's Google Calendar: free slots and the event of a booked one. Absent = feature off. */
+  booking?: Booking
 ) {
   async function link(token: string): Promise<IntakeLinkRow> {
     const row = await repo.findLinkByHash(hashToken(token));
@@ -88,6 +96,65 @@ export function createPublicIntakeService(
     if (!intake) throw new AppError(404, MESSAGES_INTAKE.linkNotFound);
     if (intake.status !== "draft") throw new AppError(409, MESSAGES_INTAKE.alreadySubmitted);
     return intake;
+  }
+
+  /**
+   * The slot a submit asks for, checked against Marketing's calendar. `null` when none is wanted or
+   * the calendar is unavailable (the slot is then dropped from `answers`: the day and time
+   * preferences take over and must be present).
+   */
+  async function chooseSlot(
+    l: IntakeLinkRow,
+    answers: Answers
+  ): Promise<{ start: Date; end: Date } | null> {
+    const picked = answers.meeting_slot;
+    if (typeof picked !== "string" || !picked) return null;
+    const start = new Date(picked);
+    const email = typeof answers.email === "string" ? answers.email : "";
+    const digits = (typeof answers.whatsapp === "string" ? answers.whatsapp : "").replace(
+      /\D/g,
+      ""
+    );
+    const existing = await repo.findFutureBooking(l.orgId, email, digits, new Date());
+    if (existing?.meetingStart) {
+      throw new AppError(409, MESSAGES_INTAKE.alreadyBooked(formatWib(existing.meetingStart)));
+    }
+    const free = (await booking?.freeSlots(l.orgId)) ?? {
+      available: false,
+      slotMinutes: 0,
+      slots: [],
+    };
+    if (!free.available) {
+      delete answers.meeting_slot;
+      const filled = (v: unknown) => Array.isArray(v) && v.length > 0;
+      if (!filled(answers.meeting_days) || !filled(answers.meeting_times)) {
+        throw new AppError(422, MESSAGES_INTAKE.dayTimeRequired);
+      }
+      return null;
+    }
+    if (!free.slots.some((s) => s.getTime() === start.getTime())) {
+      throw new AppError(409, MESSAGES_INTAKE.slotTaken);
+    }
+    return { start, end: new Date(start.getTime() + free.slotMinutes * 60_000) };
+  }
+
+  /** Creates the Calendar event. A failure never loses the submission: it is flagged for Marketing. */
+  async function book(row: IntakeRow): Promise<void> {
+    if (!booking) return;
+    try {
+      const event = await booking.book(row.orgId, row);
+      await repo.setBooking(row.orgId, row.id, {
+        status: event ? "booked" : "failed",
+        eventId: event?.eventId ?? null,
+      });
+    } catch (err) {
+      await repo
+        .setBooking(row.orgId, row.id, { status: "failed", eventId: null })
+        .catch(() => undefined);
+      if (err instanceof GoogleCalendarError && err.kind === "revoked") {
+        await booking.markError(row.orgId, MESSAGES_BOOKING.revoked).catch(() => undefined);
+      }
+    }
   }
 
   return {
@@ -129,6 +196,23 @@ export function createPublicIntakeService(
       return this.get(token);
     },
 
+    async slots(
+      token: string
+    ): Promise<{ available: boolean; slot_minutes: number; slots: string[] }> {
+      const l = await link(token);
+      if (l.kind === "website") throw new AppError(409, MESSAGES_INTAKE.websiteOnly);
+      const free = (await booking?.freeSlots(l.orgId)) ?? {
+        available: false,
+        slotMinutes: 0,
+        slots: [],
+      };
+      return {
+        available: free.available,
+        slot_minutes: free.slotMinutes,
+        slots: free.slots.map((d) => d.toISOString()),
+      };
+    },
+
     async submit(
       token: string,
       body: SubmitBody
@@ -141,17 +225,25 @@ export function createPublicIntakeService(
       if (body.website) return { id: randomUUID(), status: "submitted" };
       // Only visible questions are kept: a ticked-then-unticked service leaves nothing behind.
       const answers = sanitizeAnswers(formFor(body.form_version), body.answers);
-      const values = { answers, formVersion: body.form_version, ...promote(answers) };
+      const meeting = await chooseSlot(l, answers);
+      const values = {
+        answers,
+        formVersion: body.form_version,
+        ...promote(answers),
+        ...(meeting && { meetingStart: meeting.start, meetingEnd: meeting.end }),
+      };
+      let row: IntakeRow;
       if (l.kind !== "invite") {
-        const row = await repo.insertSubmitted(l.orgId, l.id, values);
-        await onSubmitted?.(l.orgId, row.id);
-        return { id: row.id, status: row.status };
+        row = await repo.insertSubmitted(l.orgId, l.id, values);
+      } else {
+        const intake = await repo.findIntakeOfLink(l.orgId, l.id);
+        /* v8 ignore next -- @preserve every invite is created together with its intake */
+        if (!intake) throw new AppError(404, MESSAGES_INTAKE.linkNotFound);
+        const submitted = await repo.submitDraft(l.orgId, intake.id, values);
+        if (!submitted) throw new AppError(409, MESSAGES_INTAKE.alreadySubmitted);
+        row = submitted;
       }
-      const intake = await repo.findIntakeOfLink(l.orgId, l.id);
-      /* v8 ignore next -- @preserve every invite is created together with its intake */
-      if (!intake) throw new AppError(404, MESSAGES_INTAKE.linkNotFound);
-      const row = await repo.submitDraft(l.orgId, intake.id, values);
-      if (!row) throw new AppError(409, MESSAGES_INTAKE.alreadySubmitted);
+      if (meeting) await book(row);
       await onSubmitted?.(l.orgId, row.id);
       return { id: row.id, status: row.status };
     },

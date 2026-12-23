@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { AppError } from "@mono/server-kit";
+import { and, count, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   activities,
@@ -12,7 +13,7 @@ import {
   intakes,
   type ProjectRow,
 } from "../../db/schema/index.js";
-import { insertProjectTree, type NewProject } from "../projects/repository.js";
+import { insertProjectTree, isUniqueViolation, type NewProject } from "../projects/repository.js";
 import type { TemplateMilestone } from "../projects/templates.js";
 
 /** 32 random bytes, base64url. Only the hash is stored. */
@@ -21,6 +22,14 @@ export function newToken(): { token: string; hash: string } {
   return { token, hash: hashToken(token) };
 }
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export const SLOT_TAKEN = "Jadwal ini baru saja terisi, pilih jadwal lain";
+
+/** Only the slot index can be violated by an intake write; the loser of a race gets this. */
+function slotTakenOnConflict(err: unknown, values: IntakeValues): never {
+  if (values.meetingStart && isUniqueViolation(err)) throw new AppError(409, SLOT_TAKEN);
+  throw err;
+}
 
 type IntakeValues = Partial<typeof intakes.$inferInsert>;
 
@@ -190,20 +199,85 @@ export function createIntakesRepository(db: Db) {
 
     /** draft -> submitted, once. `null` when it was not a draft. */
     async submitDraft(orgId: string, id: string, values: IntakeValues): Promise<IntakeRow | null> {
-      const [row] = await db
-        .update(intakes)
-        .set({ ...values, status: "submitted", submittedAt: new Date() })
-        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id), eq(intakes.status, "draft")))
-        .returning();
-      return row ?? null;
+      try {
+        const [row] = await db
+          .update(intakes)
+          .set({ ...values, status: "submitted", submittedAt: new Date() })
+          .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id), eq(intakes.status, "draft")))
+          .returning();
+        return row ?? null;
+      } catch (err) {
+        return slotTakenOnConflict(err, values);
+      }
     },
 
     async insertSubmitted(orgId: string, linkId: string, values: IntakeValues): Promise<IntakeRow> {
+      try {
+        const [row] = await db
+          .insert(intakes)
+          .values({ ...values, orgId, linkId, status: "submitted", submittedAt: new Date() })
+          .returning();
+        return row as IntakeRow;
+      } catch (err) {
+        return slotTakenOnConflict(err, values);
+      }
+    },
+
+    /** A live (not rejected) intake of the org with a discovery slot still ahead, for this person. */
+    async findFutureBooking(
+      orgId: string,
+      email: string,
+      phoneDigits: string,
+      now: Date
+    ): Promise<IntakeRow | null> {
+      const who = [
+        email ? eq(intakes.contactEmail, email.toLowerCase()) : undefined,
+        phoneDigits
+          ? sql`regexp_replace(${intakes.contactPhone}, '[^0-9]', '', 'g') = ${phoneDigits}`
+          : undefined,
+      ].filter((c) => c !== undefined);
+      if (who.length === 0) return null;
       const [row] = await db
-        .insert(intakes)
-        .values({ ...values, orgId, linkId, status: "submitted", submittedAt: new Date() })
-        .returning();
-      return row as IntakeRow;
+        .select()
+        .from(intakes)
+        .where(
+          and(
+            eq(intakes.orgId, orgId),
+            inArray(intakes.status, ["submitted", "approved"]),
+            gt(intakes.meetingStart, now),
+            or(...who)
+          )
+        )
+        .orderBy(intakes.meetingStart)
+        .limit(1);
+      return row ?? null;
+    },
+
+    async setBooking(
+      orgId: string,
+      id: string,
+      values: { status: "booked" | "failed"; eventId: string | null }
+    ): Promise<void> {
+      await db
+        .update(intakes)
+        .set({ bookingStatus: values.status, calendarEventId: values.eventId })
+        .where(and(eq(intakes.orgId, orgId), eq(intakes.id, id)));
+    },
+
+    /** Start times already held by submitted intakes in a window (these slots are not offered). */
+    async takenSlots(orgId: string, from: Date, to: Date): Promise<Date[]> {
+      const rows = await db
+        .select({ at: intakes.meetingStart })
+        .from(intakes)
+        .where(
+          and(
+            eq(intakes.orgId, orgId),
+            eq(intakes.status, "submitted"),
+            gte(intakes.meetingStart, from),
+            lt(intakes.meetingStart, to)
+          )
+        );
+      return rows.flatMap((r) => (r.at ? [r.at] : []));
     },
 
     // ---- files ------------------------------------------------------------------------------

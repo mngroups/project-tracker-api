@@ -9,6 +9,7 @@ import {
   presignResultSchema,
   publicFileSchema,
   publicIntakeSchema,
+  slotsSchema,
   submitBodySchema,
   submitResultSchema,
   tokenParamsSchema,
@@ -26,6 +27,7 @@ export const PUBLIC_RATE_LIMITS = {
    * The marketing site posts from its server, so many visitors can share one egress IP: its
    * website-lead-v1 submits get a wider per-IP budget.
    */
+  slots: { max: 10, timeWindow: "1 minute" },
   submitWebsite: { max: 60, timeWindow: "1 minute" },
 } as const;
 const limit = (rateLimit: (typeof PUBLIC_RATE_LIMITS)[keyof typeof PUBLIC_RATE_LIMITS]) => ({
@@ -51,6 +53,18 @@ export const publicIntakeRoutes: FastifyPluginAsyncZod<{ service: PublicIntakeSe
     async (request, reply) => {
       reply.header("cache-control", "no-store");
       reply.ok(await service.get(request.params.token));
+    }
+  );
+
+  app.get(
+    "/v1/intake/:token/slots",
+    {
+      ...limit(PUBLIC_RATE_LIMITS.slots),
+      schema: { ...hidden, response: { 200: envelopeSchema(slotsSchema) } },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      reply.ok(await service.slots(request.params.token));
     }
   );
 
