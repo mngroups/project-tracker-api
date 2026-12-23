@@ -214,6 +214,8 @@ const linkStatusSchema = z.object({
   id: z.string().nullable(),
   active: z.boolean(),
   created_at: timestamp.nullable(),
+  /** The live link's token, for copying it again; null when it cannot be shown. */
+  token: z.string().nullable(),
 });
 
 export const linkListSchema = z.object({

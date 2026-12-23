@@ -141,6 +141,13 @@
       "when": 1798041345081,
       "tag": "0019_friendly_aqueduct",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798042481985,
+      "tag": "0020_same_warstar",
+      "breakpoints": true
     }
   ]
 }

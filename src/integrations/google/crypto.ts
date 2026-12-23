@@ -2,6 +2,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHmac,
+  hkdfSync,
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
@@ -27,6 +28,11 @@ export function decryptToken(sealed: string, key: Buffer): string {
     decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)),
     decipher.final(),
   ]).toString("utf8");
+}
+
+/** A separate 32-byte key for another purpose, so one secret never seals two kinds of data. */
+export function deriveKey(base: Buffer, purpose: string): Buffer {
+  return Buffer.from(hkdfSync("sha256", base, Buffer.alloc(0), purpose, 32));
 }
 
 const mac = (body: string, key: Buffer) => createHmac("sha256", key).update(body).digest();

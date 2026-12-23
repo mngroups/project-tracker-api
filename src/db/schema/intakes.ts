@@ -24,7 +24,10 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 const quoted = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
-/** A shareable link a prospective client opens without logging in. Only the token's hash is stored. */
+/**
+ * A shareable link a prospective client opens without logging in. The token is looked up by
+ * its hash; org links (public, website, booking) also keep it sealed so staff can copy it again.
+ */
 export const intakeLinks = pgTable(
   "intake_links",
   {
@@ -32,6 +35,8 @@ export const intakeLinks = pgTable(
     orgId: orgId(),
     kind: text("kind", { enum: INTAKE_KINDS }).notNull(),
     tokenHash: text("token_hash").notNull().unique(),
+    /** AES-GCM sealed raw token (org links only), with a key derived from CALENDAR_TOKEN_KEY. */
+    tokenSealed: text("token_sealed"),
     label: varchar("label", { length: 150 }).notNull().default(""),
     createdBy: text("created_by").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),

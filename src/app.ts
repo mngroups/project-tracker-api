@@ -108,6 +108,7 @@ import { type AuthDirectory, createAuthDirectory } from "./integrations/auth-dir
 import { type AuthProvisioner, createAuthProvisioner } from "./integrations/auth-provisioning.js";
 import { createEmailTransport, type EmailTransport } from "./integrations/email/transport.js";
 import { createGoogleCalendar } from "./integrations/google/calendar.js";
+import { deriveKey } from "./integrations/google/crypto.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -298,13 +299,17 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     flush: (ids) => flushEmail(ids),
   });
   const leadHooks = createLeadHooks({ db: opts.db, log: app.log });
+  const calendarTokenKey = env.CALENDAR_TOKEN_KEY
+    ? Buffer.from(env.CALENDAR_TOKEN_KEY, "base64")
+    : undefined;
   const intakesService = createIntakesService(
     intakesRepo,
     projectsRepo,
     provisioner,
     presigner,
     staffEmail.projectCreated,
-    leadHooks
+    leadHooks,
+    calendarTokenKey && deriveKey(calendarTokenKey, "intake-link-token")
   );
   const presignerFor =
     opts.presignerFor ?? ((keyPrefix: string) => presignerFromEnv(env, keyPrefix));
@@ -317,9 +322,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
           redirectUri: env.GOOGLE_OAUTH_REDIRECT_URI,
         })
       : undefined);
-  const calendarTokenKey = env.CALENDAR_TOKEN_KEY
-    ? Buffer.from(env.CALENDAR_TOKEN_KEY, "base64")
-    : undefined;
   const calendarRepo = createCalendarRepository(opts.db);
   const booking =
     googleCalendar && calendarTokenKey

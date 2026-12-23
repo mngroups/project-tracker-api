@@ -3,6 +3,7 @@ import type { Presigner } from "../../app.js";
 import type { Caller } from "../../auth-context.js";
 import type { IntakeAttachmentRow } from "../../db/schema/index.js";
 import { type AuthProvisioner, ProvisioningError } from "../../integrations/auth-provisioning.js";
+import { decryptToken, encryptToken } from "../../integrations/google/crypto.js";
 import type { LeadHooks } from "../leads/hooks.js";
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
 import { findTemplate } from "../projects/templates.js";
@@ -49,10 +50,24 @@ const LINK_CONFLICT = {
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-const linkStatus = (link: { id: string; createdAt: Date } | null) => ({
+/** Opens a sealed org-link token; null when there is no key, no seal, or it does not open. */
+function openToken(sealed: string | null, key: Buffer | undefined): string | null {
+  if (!sealed || !key) return null;
+  try {
+    return decryptToken(sealed, key);
+  } catch {
+    return null;
+  }
+}
+
+const linkStatus = (
+  link: { id: string; createdAt: Date; tokenSealed: string | null } | null,
+  key: Buffer | undefined
+) => ({
   id: link?.id ?? null,
   active: Boolean(link),
   created_at: iso(link?.createdAt ?? null),
+  token: openToken(link?.tokenSealed ?? null, key),
 });
 
 const summary = (r: IntakeListRow): IntakeSummary => ({
@@ -140,7 +155,9 @@ export function createIntakesService(
   /** After an approved calon project became a project: tells the org's Project Managers. */
   onProjectCreated?: (caller: Caller, projectId: string) => Promise<void>,
   /** Keeps the lead of an intake in step with its decision. Never throws. */
-  leadHooks?: Pick<LeadHooks, "onApproved" | "onRejected">
+  leadHooks?: Pick<LeadHooks, "onApproved" | "onRejected">,
+  /** Seals org-link tokens so staff can copy the live link again. None: shown once only. */
+  linkKey?: Buffer
 ) {
   const notFound = () => new AppError(404, MESSAGES_MANAGE.notFound);
 
@@ -201,9 +218,9 @@ export function createIntakesService(
         repo.listLinks(caller.orgId),
       ]);
       return {
-        public: linkStatus(pub),
-        website: linkStatus(site),
-        booking: linkStatus(book),
+        public: linkStatus(pub, linkKey),
+        website: linkStatus(site, linkKey),
+        booking: linkStatus(book, linkKey),
         invites: invites.map(({ link, intake }) => ({
           id: link.id,
           label: link.label,
@@ -218,7 +235,7 @@ export function createIntakesService(
       };
     },
 
-    /** The raw token leaves the server here, once; only its hash is stored. */
+    /** The raw token leaves the server here; org links also keep it sealed for `links`. */
     async createLink(
       caller: Caller,
       body: CreateLinkBody,
@@ -227,7 +244,12 @@ export function createIntakesService(
     ): Promise<CreatedLink> {
       if (body.kind !== "invite") {
         try {
-          const { link, token } = await repo.rotateLink(caller.orgId, body.kind, caller.userId);
+          const { link, token } = await repo.rotateLink(
+            caller.orgId,
+            body.kind,
+            caller.userId,
+            (t) => (linkKey ? encryptToken(t, linkKey) : null)
+          );
           return { id: link.id, kind: body.kind, token, intake_id: null };
         } catch (err) {
           if (isUniqueViolation(err)) {
