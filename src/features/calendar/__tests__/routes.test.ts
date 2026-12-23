@@ -43,12 +43,24 @@ beforeAll(async () => {
 afterAll(() => issuer.app.close());
 afterEach(() => app.close());
 
-async function boot(google?: GoogleCalendarClient, env: Record<string, string> = {}) {
+let logs: string[] = [];
+const warned = () =>
+  logs
+    .map((l) => JSON.parse(l) as { msg: string; reason?: string; err?: string })
+    .filter((l) => l.msg === "calendar oauth callback failed");
+
+async function boot(
+  google?: GoogleCalendarClient,
+  env: Record<string, string> = {},
+  withAppUrl = true
+) {
+  logs = [];
   const test = await createTestDb();
   db = test.db;
   app = await buildApp({
     env: testEnv(issuer.issuer(), {
-      APP_URL: APP,
+      LOG_LEVEL: "warn",
+      ...(withAppUrl && { APP_URL: APP }),
       ...(google && {
         GOOGLE_CLIENT_ID: "cid",
         GOOGLE_CLIENT_SECRET: "sec",
@@ -59,6 +71,7 @@ async function boot(google?: GoogleCalendarClient, env: Record<string, string> =
     }),
     db,
     closeDb: test.close,
+    logStream: { write: (m) => void logs.push(m) },
     ...(google && { googleCalendar: google }),
   });
 }
@@ -191,6 +204,54 @@ describe("calendar connection", () => {
       url: "/v1/calendar/oauth/callback?code=a&state=b",
     });
     expect(res.headers.location).toBe(`${APP}/pengaturan/kalender?status=error`);
+  });
+
+  it("logs the reason for every callback failure, never the code or state, and still redirects to error", async () => {
+    const err = `${APP}/pengaturan/kalender?status=error`;
+    const get = (qs: string) =>
+      app.inject({ method: "GET", url: `/v1/calendar/oauth/callback?${qs}` });
+
+    await boot();
+    expect((await get("code=SECRETCODE&state=SECRETSTATE")).headers.location).toBe(err);
+    expect(warned().map((l) => l.reason)).toEqual(["not_configured"]);
+    await app.close();
+
+    await boot(fakeGoogle());
+    const { state } = await connectViaCallback();
+    logs = [];
+    expect((await get("code=SECRETCODE&state=garbage")).headers.location).toBe(err);
+    expect((await get(`error=access_denied&state=${state}`)).headers.location).toBe(err);
+    expect((await get(`code=SECRETCODE&state=${state}`)).headers.location).toBe(
+      `${APP}/pengaturan/kalender?status=connected`
+    );
+    expect(warned().map((l) => l.reason)).toEqual(["bad_state", "denied"]);
+    await app.close();
+
+    await boot(
+      fakeGoogle({
+        exchangeCode: async () => {
+          throw new Error("invalid_grant SECRETCODE");
+        },
+      })
+    );
+    expect((await connectViaCallback()).res.headers.location).toBe(err);
+    expect(warned()).toEqual([
+      expect.objectContaining({ reason: "exchange_failed", err: "Error" }),
+    ]);
+    await app.close();
+
+    await boot(
+      fakeGoogle({ exchangeCode: async () => ({ refreshToken: "r", email: "x".repeat(300) }) })
+    );
+    expect((await connectViaCallback()).res.headers.location).toBe(err);
+    expect(warned().map((l) => l.reason)).toEqual(["store_failed"]);
+    expect(logs.join("")).not.toMatch(/SECRET|state=/);
+  });
+
+  it("falls back to a relative redirect when no app URL is configured", async () => {
+    await boot(fakeGoogle(), {}, false);
+    const { res } = await connectViaCallback();
+    expect(res.headers.location).toBe("/pengaturan/kalender?status=connected");
   });
 
   it("PUT validates the settings, then saves them", async () => {

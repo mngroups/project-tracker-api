@@ -49,7 +49,15 @@ export const calendarRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       reply.header("cache-control", "no-store");
-      return reply.redirect(back(await service.callback(request.query)), 302);
+      const result = await service.callback(request.query);
+      if (result.status === "error") {
+        // Reason and error name only: never the code, state or tokens.
+        request.log.warn(
+          { reason: result.reason, ...(result.err && { err: result.err }) },
+          "calendar oauth callback failed"
+        );
+      }
+      return reply.redirect(back(result.status), 302);
     }
   );
 
