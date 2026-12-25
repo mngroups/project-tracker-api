@@ -12,6 +12,7 @@ import { type GatewayService, webhookUrlOf } from "./gateway-service.js";
 import { payTokenOf, payUrlOf, tokenHash } from "./pay-token.js";
 import type { PaymentsRepository } from "./repository.js";
 import type { CheckoutView, PayView } from "./schema.js";
+import { midtransStatusSchema, type Settlement } from "./settlement.js";
 
 export const PAY_MESSAGES = {
   linkNotFound: "Link tidak ditemukan",
@@ -68,6 +69,8 @@ export type PayDeps = {
   config?: { publicApiUrl: string };
   /** Where org logos are served from (central auth). */
   authIssuer: string;
+  /** Applies what Midtrans says about a pending attempt (missed or late webhooks). */
+  settlement?: Pick<Settlement, "applyNotification">;
   fetch?: typeof fetch;
   log?: { error(obj: object, msg: string): void };
 };
@@ -110,14 +113,63 @@ export function createPayService(d: PayDeps) {
     return "payable";
   }
 
+  /**
+   * Asks Midtrans about the invoice's open attempts and applies the answers, within the request
+   * (no background job). True when something changed. Never throws: the page must still render.
+   */
+  async function reconcile(
+    orgId: string,
+    invoiceId: string,
+    gateway: Awaited<ReturnType<typeof resolve>>["gateway"]
+  ): Promise<boolean> {
+    if (!d.settlement || !d.config || !gateway || gateway.disconnectedAt) return false;
+    const settlement = d.settlement;
+    const attempts = await d.repo.openAttemptsOf(orgId, invoiceId);
+    if (attempts.length === 0) return false;
+    let keys: ReturnType<GatewayService["openGateway"]>;
+    try {
+      keys = d.gateways.openGateway(gateway);
+    } catch (error) {
+      d.log?.error({ orgId, err: (error as Error).name }, "payment reconcile failed");
+      return false;
+    }
+    const midtrans = createMidtransClient({ serverKey: keys.serverKey, fetch: d.fetch });
+    let changed = false;
+    for (const attempt of attempts) {
+      // Made with keys of the other mode: these keys cannot ask about it.
+      if (attempt.mode !== keys.mode) continue;
+      try {
+        const answer = midtransStatusSchema.safeParse(await midtrans.status(attempt.orderId));
+        // Only the order we asked about: a mismatched answer is not applied to anything.
+        if (!answer.success || answer.data.order_id !== attempt.orderId) continue;
+        const result = await settlement.applyNotification(orgId, answer.data);
+        changed ||= result === "recorded" || result === "updated";
+      } catch (error) {
+        // 404: nobody has opened the Snap page yet.
+        if (error instanceof MidtransError && error.status === 404) continue;
+        d.log?.error(
+          { orderId: attempt.orderId, err: (error as Error).name },
+          "payment reconcile failed"
+        );
+      }
+    }
+    return changed;
+  }
+
   return {
     async view(token: string): Promise<PayView> {
-      const { orgId, invoice, due, gateway, state } = await resolve(token);
+      let resolved = await resolve(token);
+      if (resolved.state === "payable") {
+        const changed = await reconcile(resolved.orgId, resolved.invoice.id, resolved.gateway);
+        if (changed) resolved = await resolve(token);
+      }
+      const { orgId, invoice, due, gateway, state } = resolved;
       const snapshot = invoice.snapshot;
       if (!snapshot) throw new AppError(404, PAY_MESSAGES.linkNotFound);
       // Today's account, not the one printed at issue: it is where money should go now.
       const profile = await d.billing.getProfile(orgId);
-      const sandbox = gateway?.mode === "sandbox";
+      // Only a live gateway can take a payment, test or not.
+      const sandbox = !!gateway && !gateway.disconnectedAt && gateway.mode === "sandbox";
       return {
         state,
         org_name: snapshot.org.name || snapshot.issuer.issuer_name,

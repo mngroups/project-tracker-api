@@ -140,15 +140,25 @@ export function createInvoicesService(
     };
   }
 
-  /** Recomputes the status from payments and keeps the term in step. */
-  async function settle(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+  /**
+   * Recomputes the status from payments and keeps the term in step. A void invoice stays void
+   * (a late online payment is still recorded on it), and its term is left alone: the term is
+   * scheduled again or belongs to the invoice re-issued for it (one live invoice per term).
+   */
+  async function refreshStatus(row: InvoiceRow): Promise<{ row: InvoiceRow; settled: number }> {
     const payments = await repo.paymentsOf(row.orgId, row.id);
+    const settled = payments.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0);
+    if (row.status === "void") return { row, settled };
     const status = paymentStatus(row.total, payments);
     const updated = (await repo.setInvoiceStatus(row.orgId, row.id, { status })) ?? row;
     if (row.termId) {
       await repo.setTermStatus(row.orgId, row.termId, status === "paid" ? "paid" : "invoiced");
     }
-    return present(caller, updated);
+    return { row: updated, settled };
+  }
+
+  async function settle(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+    return present(caller, (await refreshStatus(row)).row);
   }
 
   async function draftFromTerm(
@@ -363,6 +373,18 @@ export function createInvoicesService(
         payload: { number: current.number, amount: body.amount_received + body.pph23_withheld },
       });
       return settle(caller, current);
+    },
+
+    /**
+     * After an online payment was recorded: the invoice's status and term, and what it now has
+     * settled. Null for an invoice of another org.
+     */
+    async refreshAfterPayment(
+      orgId: string,
+      id: string
+    ): Promise<{ row: InvoiceRow; settled: number } | null> {
+      const row = await repo.findInvoice(orgId, id);
+      return row ? refreshStatus(row) : null;
     },
 
     async removePayment(caller: Caller, id: string, paymentId: string): Promise<InvoiceDetail> {

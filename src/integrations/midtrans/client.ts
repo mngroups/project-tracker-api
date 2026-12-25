@@ -29,6 +29,7 @@ export type MidtransNotification = {
   payment_type?: string;
   transaction_id?: string;
   settlement_time?: string;
+  transaction_time?: string;
 };
 
 export type SnapInput = {

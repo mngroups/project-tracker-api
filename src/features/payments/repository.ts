@@ -1,9 +1,11 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  type AttemptStatus,
   type GatewayMode,
   type InvoiceRow,
   invoicePaymentAttempts,
+  invoicePayments,
   invoices,
   orgPaymentGateways,
   type PaymentAttemptRow,
@@ -15,6 +17,11 @@ export type GatewayValues = Omit<
   typeof orgPaymentGateways.$inferInsert,
   "id" | "orgId" | "publicId" | "updatedAt"
 >;
+
+export type NewOnlinePayment = Omit<
+  typeof invoicePayments.$inferInsert,
+  "id" | "orgId" | "createdAt" | "attemptId" | "source"
+> & { attemptId: string };
 
 export type NewAttempt = Omit<
   typeof invoicePaymentAttempts.$inferInsert,
@@ -94,6 +101,63 @@ export function createPaymentsRepository(db: Db) {
         .orderBy(desc(invoicePaymentAttempts.createdAt))
         .limit(1);
       return row ?? null;
+    },
+
+    /** Every attempt of one invoice a client could still pay (concurrent checkouts make several). */
+    openAttemptsOf(orgId: string, invoiceId: string): Promise<PaymentAttemptRow[]> {
+      return db
+        .select()
+        .from(invoicePaymentAttempts)
+        .where(openAttempts(orgId, invoiceId))
+        .orderBy(invoicePaymentAttempts.createdAt);
+    },
+
+    async attemptByOrderId(orgId: string, orderId: string): Promise<PaymentAttemptRow | null> {
+      const [row] = await db
+        .select()
+        .from(invoicePaymentAttempts)
+        .where(
+          and(eq(invoicePaymentAttempts.orgId, orgId), eq(invoicePaymentAttempts.orderId, orderId))
+        )
+        .limit(1);
+      return row ?? null;
+    },
+
+    /**
+     * Moves an attempt on only while its status is one of `from`. False when it had already
+     * moved (a concurrent or earlier notification won), so callers act at most once.
+     */
+    async moveAttempt(
+      orgId: string,
+      id: string,
+      from: readonly AttemptStatus[],
+      values: { status: AttemptStatus; paymentId?: string }
+    ): Promise<boolean> {
+      const rows = await db
+        .update(invoicePaymentAttempts)
+        .set(values)
+        .where(
+          and(
+            eq(invoicePaymentAttempts.orgId, orgId),
+            eq(invoicePaymentAttempts.id, id),
+            inArray(invoicePaymentAttempts.status, [...from])
+          )
+        )
+        .returning({ id: invoicePaymentAttempts.id });
+      return rows.length > 0;
+    },
+
+    /**
+     * The payment an attempt produced. Null when that attempt is already recorded: the partial
+     * unique index on `attempt_id` refuses a second row however the calls interleave.
+     */
+    async insertOnlinePayment(orgId: string, values: NewOnlinePayment): Promise<string | null> {
+      const [row] = await db
+        .insert(invoicePayments)
+        .values({ ...values, orgId, source: "midtrans" })
+        .onConflictDoNothing()
+        .returning({ id: invoicePayments.id });
+      return row?.id ?? null;
     },
 
     async insertAttempt(orgId: string, values: NewAttempt): Promise<void> {

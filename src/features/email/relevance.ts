@@ -20,6 +20,10 @@ export function createRelevance(db: Db): Relevance {
         .limit(1);
       return intake?.status === "submitted" ? { send: true } : { send: false };
     }
+    // Money already moved: staff hear of it whatever the invoice or project became since.
+    if (row.kind === "online_payment_received" || row.kind === "online_payment_alert") {
+      return { send: true };
+    }
     if (!row.projectId) return { send: false };
     // Internal projects never email anyone, also for rows queued before a switch to internal.
     const [project] = await db

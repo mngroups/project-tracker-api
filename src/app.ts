@@ -92,6 +92,8 @@ import { createGatewayService } from "./features/payments/gateway-service.js";
 import { createPayLinks, createPayService } from "./features/payments/pay-service.js";
 import { publicPayRoutes } from "./features/payments/public-routes.js";
 import { createPaymentsRepository } from "./features/payments/repository.js";
+import { createSettlement } from "./features/payments/settlement.js";
+import { midtransWebhookRoutes } from "./features/payments/webhook-routes.js";
 import { createProjectsRepository } from "./features/projects/repository.js";
 import { projectRoutes } from "./features/projects/routes.js";
 import { createProjectsService } from "./features/projects/service.js";
@@ -507,8 +509,32 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     authIssuer: env.AUTH_ISSUER,
   });
   await app.register(documentRoutes, { service: documentsService });
+  // Recording a payment touches the payment, invoice, term, attempt and outbox: one transaction,
+  // and the staff email goes out once it is committed.
+  const settlement = createSettlement({
+    repo: paymentsRepo,
+    gateways: gatewayService,
+    atomic: async (fn) => {
+      const ids: string[] = [];
+      const result = await opts.db.transaction((t) => {
+        const tx = t as unknown as Db;
+        return fn({
+          repo: createPaymentsRepository(tx),
+          invoices: billingOn(tx).invoices,
+          notify: async (notice) => {
+            ids.push(...(await staffEmail.onlinePayment(notice, tx)));
+          },
+        });
+      });
+      if (ids.length > 0) await flushEmail(ids);
+      return result;
+    },
+    log: app.log,
+  });
+  await app.register(midtransWebhookRoutes, { service: settlement });
   await app.register(publicPayRoutes, {
     service: createPayService({
+      settlement,
       repo: paymentsRepo,
       billing: createBillingRepository(opts.db),
       invoices: billingOn(opts.db).invoices,
