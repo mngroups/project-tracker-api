@@ -22,6 +22,10 @@ export type EmailData =
       stage?: "due_soon" | "due_today" | "overdue";
       bank: Bank | null;
       href: string;
+      /** Set at send time when the client can pay online; goes with `amountDue`. */
+      payHref?: string;
+      /** What the pay link asks for: outstanding less PPh 23 still to be withheld. */
+      amountDue?: number;
     }
   | {
       kind: "weekly_summary";
@@ -323,6 +327,10 @@ function invoiceParts(
     html: `<p style="margin:20px 0 16px;font-size:13px;color:${MUTED}">&#128206; PDF invoice terlampir di email ini.</p>`,
     text: "PDF invoice terlampir di email ini.",
   });
+  if (d.payHref && d.amountDue) {
+    parts.push(button("Bayar online", d.payHref));
+    parts.push(para(`Bayar ${formatRupiah(d.amountDue)} langsung dari link ini`));
+  }
   parts.push(button("Lihat invoice", d.href));
   return parts;
 }

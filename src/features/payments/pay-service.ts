@@ -41,20 +41,24 @@ export function createPayLinks(repo: PaymentsRepository, opts: PayLinksOptions) 
     return token;
   }
 
+  /** Null when there is nothing to pay online. A sandbox gateway's links are for the team only. */
+  async function linkFor(row: InvoiceRow, due: number, team: boolean): Promise<string | null> {
+    if (!PAYABLE.has(row.status) || due <= 0) return null;
+    const gateway = await repo.gatewayOf(row.orgId);
+    if (!gateway || gateway.disconnectedAt) return null;
+    if (!team && gateway.mode !== "production") return null;
+    return payUrlOf(opts.appUrl, await ensurePayToken(row.orgId, row));
+  }
+
   return {
     ensurePayToken,
 
-    /**
-     * The link this caller may be shown; null when there is nothing to pay online. A sandbox
-     * gateway's links are for the team only, never the client.
-     */
-    async urlFor(caller: Caller, row: InvoiceRow, due: number): Promise<string | null> {
-      if (!PAYABLE.has(row.status) || due <= 0) return null;
-      const gateway = await repo.gatewayOf(row.orgId);
-      if (!gateway || gateway.disconnectedAt) return null;
-      if (!caller.canManageBilling && gateway.mode !== "production") return null;
-      return payUrlOf(opts.appUrl, await ensurePayToken(row.orgId, row));
-    },
+    /** The link this caller may be shown. */
+    urlFor: (caller: Caller, row: InvoiceRow, due: number) =>
+      linkFor(row, due, caller.canManageBilling),
+
+    /** The link that may go to the client, e.g. in an email. */
+    urlForClient: (row: InvoiceRow, due: number) => linkFor(row, due, false),
   };
 }
 export type PayLinks = ReturnType<typeof createPayLinks>;

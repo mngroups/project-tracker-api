@@ -404,6 +404,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const row = await createLetterheadRepository(opts.db).forDocument(orgId, "invoice");
     return row ? { id: row.id, s3Key: row.s3Key, layout: row.layout as LetterheadLayout } : null;
   };
+  const payLinksOn = (d: Db) =>
+    paymentsEnabled(env)
+      ? createPayLinks(createPaymentsRepository(d), {
+          secret: env.PAY_LINK_SECRET as string,
+          appUrl: env.APP_URL as string,
+        })
+      : undefined;
   const billingOn = (d: Db) => {
     const act = createActivityRecorder(createActivitiesRepository(d));
     const bRepo = createBillingRepository(d);
@@ -411,12 +418,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const invoices = createInvoicesService(bRepo, pRepo, act, {
       letterheadFor,
       email: notifierOn(d),
-      ...(paymentsEnabled(env) && {
-        payLinks: createPayLinks(createPaymentsRepository(d), {
-          secret: env.PAY_LINK_SECRET as string,
-          appUrl: env.APP_URL as string,
-        }),
-      }),
+      payLinks: payLinksOn(d),
     });
     return { invoices, triggers: createBillingTriggers(bRepo, invoices) };
   };
@@ -565,7 +567,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     enabled: env.EMAIL_ENABLED,
     repo: emailRepo,
     transport: opts.emailTransport ?? createEmailTransport(env, app.log),
-    relevance: createRelevance(opts.db),
+    relevance: createRelevance(opts.db, payLinksOn(opts.db)),
     invoicePdf: (orgId, id) => documentsService.renderIssuedInvoicePdf(orgId, id),
     orgLogo: (slug) => fetchLogo(env.AUTH_ISSUER, slug),
     poweredByLogo: POWERED_BY_LOGO,
