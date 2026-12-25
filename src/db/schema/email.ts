@@ -23,6 +23,8 @@ export const EMAIL_KINDS = [
   "weekly_summary",
   "intake_submitted",
   "project_created",
+  "online_payment_received",
+  "online_payment_alert",
 ] as const;
 export const EMAIL_STATUSES = ["pending", "sent", "failed", "skipped"] as const;
 

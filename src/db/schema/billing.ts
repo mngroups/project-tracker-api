@@ -17,7 +17,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { milestones, projects } from "./projects.js";
+import { attachments, milestones, projects } from "./projects.js";
 
 export const PAYMENT_SCHEMES = [
   "dp_terms",
@@ -36,12 +36,14 @@ export const TERM_TRIGGERS = [
 export const TERM_STATUSES = ["scheduled", "invoiced", "paid", "cancelled"] as const;
 export const INVOICE_STATUSES = ["draft", "issued", "partially_paid", "paid", "void"] as const;
 export const DOC_TYPES = ["invoice", "bast", "receipt", "charter", "sow", "quotation"] as const;
+export const PAYMENT_SOURCES = ["manual", "midtrans"] as const;
 
 export type PaymentScheme = (typeof PAYMENT_SCHEMES)[number];
 export type TermTrigger = (typeof TERM_TRIGGERS)[number];
 export type TermStatus = (typeof TERM_STATUSES)[number];
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export type DocType = (typeof DOC_TYPES)[number];
+export type PaymentSource = (typeof PAYMENT_SOURCES)[number];
 
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -125,6 +127,10 @@ export const invoices = pgTable(
     ppn: money("ppn").notNull(),
     total: money("total").notNull(),
     ppnEnabled: boolean("ppn_enabled").notNull(),
+    pph23Enabled: boolean("pph23_enabled").notNull().default(false),
+    /** Bumped to revoke the pay link; the token is derived from the invoice id and this. */
+    payLinkVersion: integer("pay_link_version").notNull().default(1),
+    payTokenHash: varchar("pay_token_hash", { length: 64 }),
     notes: varchar("notes", { length: 1000 }).notNull().default(""),
     /** Issuer, client, project, org and letterhead as they were on issue. */
     snapshot: jsonb("snapshot"),
@@ -136,6 +142,7 @@ export const invoices = pgTable(
   },
   (t) => [
     unique("invoices_org_number_unique").on(t.orgId, t.number),
+    unique("invoices_pay_token_hash_unique").on(t.payTokenHash),
     // A term never has two live invoices, whatever triggers race.
     uniqueIndex("invoices_term_live_unique").on(t.termId).where(sql`${t.status} <> 'void'`),
     index("invoices_project_idx").on(t.projectId),
@@ -174,9 +181,28 @@ export const invoicePayments = pgTable(
     reference: varchar("reference", { length: 200 }).notNull().default(""),
     recordedBy: text("recorded_by").notNull(),
     recordedByName: text("recorded_by_name").notNull(),
+    source: text("source", { enum: PAYMENT_SOURCES }).notNull().default("manual"),
+    /** The online payment attempt that produced this payment. */
+    attemptId: uuid("attempt_id"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedBy: text("deleted_by"),
+    deleteReason: varchar("delete_reason", { length: 300 }),
+    /** Bukti potong for `pph23Withheld`. */
+    pph23SlipReceivedAt: timestamp("pph23_slip_received_at", { withTimezone: true }),
+    pph23SlipMarkedBy: text("pph23_slip_marked_by"),
+    pph23SlipAttachmentId: uuid("pph23_slip_attachment_id").references(() => attachments.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
   },
-  (t) => [index("invoice_payments_invoice_idx").on(t.invoiceId)]
+  (t) => [
+    index("invoice_payments_invoice_idx").on(t.invoiceId),
+    // One attempt is never recorded twice, however often Midtrans notifies.
+    uniqueIndex("invoice_payments_attempt_unique")
+      .on(t.attemptId)
+      .where(sql`${t.attemptId} is not null`),
+    check("invoice_payments_source_check", sql`${t.source} in (${inList(PAYMENT_SOURCES)})`),
+  ]
 );
 
 /** Last number handed out per org, document type and year. */

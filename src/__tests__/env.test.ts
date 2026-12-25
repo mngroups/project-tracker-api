@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
-import { loadEnv } from "../env.js";
+import { loadEnv, paymentsEnabled } from "../env.js";
 
 const minimal = {
   DATABASE_URL: "postgres://monexa:monexa@localhost:5432/monexa",
@@ -145,6 +145,46 @@ describe("loadEnv", () => {
     ).toThrow(/EMAIL_LINK_SECRET/);
     const env = loadEnv({ ...minimal, EMAIL_ENABLED: "true", EMAIL_LINK_SECRET: "x".repeat(32) });
     expect(env.EMAIL_ENABLED).toBe(true);
+  });
+
+  const payments = {
+    PAYMENT_CREDENTIALS_KEY: Buffer.alloc(32, 2).toString("base64"),
+    PAY_LINK_SECRET: "p".repeat(32),
+    PUBLIC_API_URL: "https://api.example.test",
+    APP_URL: "https://app.example.test",
+  };
+
+  it("rejects PAYMENT_CREDENTIALS_KEY without PAY_LINK_SECRET and PUBLIC_API_URL", () => {
+    const load = () =>
+      loadEnv({ ...minimal, PAYMENT_CREDENTIALS_KEY: payments.PAYMENT_CREDENTIALS_KEY });
+    expect(load).toThrow(/PAY_LINK_SECRET: /);
+    expect(load).toThrow(/PUBLIC_API_URL: /);
+    expect(load).toThrow(
+      /PAYMENT_CREDENTIALS_KEY, PAY_LINK_SECRET and PUBLIC_API_URL must be set together/
+    );
+  });
+
+  it("rejects a PAYMENT_CREDENTIALS_KEY that is not 32 bytes", () => {
+    const short = Buffer.alloc(16, 2).toString("base64");
+    expect(() => loadEnv({ ...minimal, ...payments, PAYMENT_CREDENTIALS_KEY: short })).toThrow(
+      /PAYMENT_CREDENTIALS_KEY: /
+    );
+  });
+
+  it("rejects a PAY_LINK_SECRET shorter than 32 characters", () => {
+    expect(() => loadEnv({ ...minimal, ...payments, PAY_LINK_SECRET: "short" })).toThrow(
+      /PAY_LINK_SECRET: /
+    );
+  });
+
+  it("requires APP_URL when payments are enabled", () => {
+    const { APP_URL: _omit, ...noApp } = payments;
+    expect(() => loadEnv({ ...minimal, ...noApp })).toThrow(/APP_URL: /);
+  });
+
+  it("paymentsEnabled is false when unset", () => {
+    expect(paymentsEnabled(loadEnv(minimal))).toBe(false);
+    expect(paymentsEnabled(loadEnv({ ...minimal, ...payments }))).toBe(true);
   });
 
   it("accepts the committed .env.example", () => {

@@ -17,6 +17,12 @@ const list = (fallback: string[] = []) =>
 
 const int = (fallback: number) => z.coerce.number().int().positive().default(fallback);
 
+/** Canonical base64 of exactly 32 bytes. */
+function isAes256Key(value: string): boolean {
+  const bytes = Buffer.from(value, "base64");
+  return bytes.length === 32 && bytes.toString("base64") === value;
+}
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -104,6 +110,13 @@ export const envSchema = z
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
     GOOGLE_OAUTH_REDIRECT_URI: z.url().optional(),
     CALENDAR_TOKEN_KEY: z.string().min(1).optional(),
+
+    // Online invoice payments (Midtrans). All three or none, and APP_URL with them.
+    // PAYMENT_CREDENTIALS_KEY is a base64 AES-256 key that seals each org's gateway keys.
+    PAYMENT_CREDENTIALS_KEY: z.string().min(1).optional(),
+    PAY_LINK_SECRET: z.string().min(32).optional(),
+    // Public base URL of this API, for Midtrans notification URLs.
+    PUBLIC_API_URL: z.url().optional(),
   })
   .superRefine((env, ctx) => {
     if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
@@ -130,15 +143,33 @@ export const envSchema = z
         });
       }
     }
-    const keyBytes = env.CALENDAR_TOKEN_KEY ? Buffer.from(env.CALENDAR_TOKEN_KEY, "base64") : null;
-    if (
-      env.CALENDAR_TOKEN_KEY &&
-      (keyBytes?.length !== 32 || keyBytes.toString("base64") !== env.CALENDAR_TOKEN_KEY)
-    ) {
+    for (const name of ["CALENDAR_TOKEN_KEY", "PAYMENT_CREDENTIALS_KEY"] as const) {
+      const value = env[name];
+      if (value && !isAes256Key(value)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: `${name} must be base64 of exactly 32 bytes`,
+        });
+      }
+    }
+    const payment = ["PAYMENT_CREDENTIALS_KEY", "PAY_LINK_SECRET", "PUBLIC_API_URL"] as const;
+    const paymentUnset = payment.filter((name) => !env[name]);
+    if (paymentUnset.length > 0 && paymentUnset.length < payment.length) {
+      for (const name of paymentUnset) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message:
+            "PAYMENT_CREDENTIALS_KEY, PAY_LINK_SECRET and PUBLIC_API_URL must be set together",
+        });
+      }
+    }
+    if (paymentUnset.length === 0 && !env.APP_URL) {
       ctx.addIssue({
         code: "custom",
-        path: ["CALENDAR_TOKEN_KEY"],
-        message: "CALENDAR_TOKEN_KEY must be base64 of exactly 32 bytes",
+        path: ["APP_URL"],
+        message: "APP_URL is required when online payments are enabled",
       });
     }
     if (env.EMAIL_ENABLED && !env.EMAIL_LINK_SECRET) {
@@ -151,6 +182,11 @@ export const envSchema = z
   });
 
 export type Env = z.infer<typeof envSchema>;
+
+/** Online invoice payments are configured (the schema guarantees all-or-none). */
+export function paymentsEnabled(env: Env): boolean {
+  return Boolean(env.PAYMENT_CREDENTIALS_KEY && env.PAY_LINK_SECRET && env.PUBLIC_API_URL);
+}
 
 /**
  * Parses `process.env` (or `source`) at boot; the error names keys, never values.

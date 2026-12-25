@@ -19,10 +19,14 @@ export const MAX_AGE_MS: Record<EmailKind, number> = {
   weekly_summary: 2 * DAY_MS,
   intake_submitted: 3 * DAY_MS,
   project_created: 3 * DAY_MS,
+  online_payment_received: 3 * DAY_MS,
+  online_payment_alert: 3 * DAY_MS,
 };
 
 /** Send order: money and decisions first, the weekly summary last. */
 export const PRIORITY: EmailKind[] = [
+  "online_payment_alert",
+  "online_payment_received",
   "invoice_issued",
   "approval_request",
   "intake_submitted",
@@ -62,7 +66,12 @@ export type EmailDispatcherDeps = {
 
 const INVOICE_KINDS = new Set<EmailKind>(["invoice_issued", "invoice_reminder"]);
 /** Emails to the org's own staff: Reply-To (if any) reaches the client, not "us". */
-const STAFF_KINDS = new Set<EmailKind>(["intake_submitted", "project_created"]);
+const STAFF_KINDS = new Set<EmailKind>([
+  "intake_submitted",
+  "project_created",
+  "online_payment_received",
+  "online_payment_alert",
+]);
 
 /** Midnight in Asia/Jakarta (UTC+7, no DST) of the day `now` falls on. */
 export function jakartaDayStart(now: Date): Date {
