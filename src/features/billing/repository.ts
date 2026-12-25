@@ -1,4 +1,19 @@
-import { and, asc, eq, getTableColumns, isNull, lte, ne, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  isNull,
+  lt,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type BillingProfileRow,
@@ -17,6 +32,7 @@ import {
 } from "../../db/schema/index.js";
 import { nextNumber } from "../documents/numbering.js";
 import { isUniqueViolation } from "../projects/repository.js";
+import { type ScopeCaller, visibleProjects } from "../projects/scope.js";
 import type { TermDraft } from "./presets.js";
 
 export type NewProfile = Omit<
@@ -48,6 +64,19 @@ export type NewPayment = Omit<
   typeof invoicePayments.$inferInsert,
   "id" | "orgId" | "invoiceId" | "createdAt"
 >;
+
+export type PaymentSlip = Pick<
+  InvoicePaymentRow,
+  "pph23SlipReceivedAt" | "pph23SlipMarkedBy" | "pph23SlipAttachmentId"
+>;
+export type SlipFilter = {
+  missingOnly: boolean;
+  /** `paid_on` range: `from` included, `before` excluded. */
+  from?: string;
+  before?: string;
+  offset: number;
+  limit: number;
+};
 
 // Fully qualified: in a single-table select Drizzle prints `${invoices.id}` as a bare "id",
 // which inside this subquery would bind to invoice_payments.id.
@@ -106,6 +135,13 @@ export function createBillingRepository(db: Db) {
       .from(invoicePayments)
       .where(and(eq(invoicePayments.orgId, orgId), eq(invoicePayments.invoiceId, invoiceId), extra))
       .orderBy(asc(invoicePayments.paidOn), asc(invoicePayments.createdAt));
+
+  const paymentWhere = (orgId: string, invoiceId: string, id: string) =>
+    and(
+      eq(invoicePayments.orgId, orgId),
+      eq(invoicePayments.invoiceId, invoiceId),
+      eq(invoicePayments.id, id)
+    );
 
   return {
     async getProfile(orgId: string): Promise<BillingProfileRow | null> {
@@ -435,18 +471,84 @@ export function createBillingRepository(db: Db) {
       await db.insert(invoicePayments).values({ ...values, orgId, invoiceId });
     },
 
+    /** Hard delete, for manual payments only: an online payment's row is never removed. */
     async deletePayment(orgId: string, invoiceId: string, id: string): Promise<boolean> {
       const rows = await db
         .delete(invoicePayments)
-        .where(
-          and(
-            eq(invoicePayments.orgId, orgId),
-            eq(invoicePayments.invoiceId, invoiceId),
-            eq(invoicePayments.id, id)
-          )
-        )
+        .where(and(paymentWhere(orgId, invoiceId, id), eq(invoicePayments.source, "manual")))
         .returning();
       return rows.length > 0;
+    },
+
+    /** False when the payment is already soft-deleted. */
+    async softDeletePayment(
+      orgId: string,
+      invoiceId: string,
+      id: string,
+      deletion: { deletedBy: string; deleteReason: string }
+    ): Promise<boolean> {
+      const rows = await db
+        .update(invoicePayments)
+        .set({ ...deletion, deletedAt: new Date() })
+        .where(and(paymentWhere(orgId, invoiceId, id), isNull(invoicePayments.deletedAt)))
+        .returning();
+      return rows.length > 0;
+    },
+
+    async setPaymentSlip(
+      orgId: string,
+      invoiceId: string,
+      id: string,
+      slip: PaymentSlip
+    ): Promise<void> {
+      await db
+        .update(invoicePayments)
+        .set(slip)
+        .where(paymentWhere(orgId, invoiceId, id));
+    },
+
+    /**
+     * Payments that withheld PPh 23, newest first, soft-deleted ones left out. Only projects the
+     * caller can open (see `findProject`), so every row can be acted on.
+     */
+    async listSlips(caller: ScopeCaller & { orgId: string }, f: SlipFilter) {
+      const where = and(
+        eq(invoicePayments.orgId, caller.orgId),
+        gt(invoicePayments.pph23Withheld, 0),
+        isNull(invoicePayments.deletedAt),
+        f.missingOnly ? isNull(invoicePayments.pph23SlipReceivedAt) : undefined,
+        f.from ? gte(invoicePayments.paidOn, f.from) : undefined,
+        f.before ? lt(invoicePayments.paidOn, f.before) : undefined,
+        isNull(projects.archivedAt),
+        visibleProjects(caller, projects.id)
+      );
+      const [rows, [total]] = await Promise.all([
+        db
+          .select({
+            payment: invoicePayments,
+            invoice: invoices,
+            projectName: projects.name,
+            billingName: projects.billingName,
+          })
+          .from(invoicePayments)
+          .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
+          .innerJoin(projects, eq(projects.id, invoices.projectId))
+          .where(where)
+          .orderBy(
+            desc(invoicePayments.paidOn),
+            desc(invoicePayments.createdAt),
+            desc(invoicePayments.id)
+          )
+          .offset(f.offset)
+          .limit(f.limit),
+        db
+          .select({ n: count() })
+          .from(invoicePayments)
+          .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
+          .innerJoin(projects, eq(projects.id, invoices.projectId))
+          .where(where),
+      ]);
+      return { rows, total: total?.n ?? 0 };
     },
 
     /** Revokes the pay link: the token derives from the version, so its hash goes too. */

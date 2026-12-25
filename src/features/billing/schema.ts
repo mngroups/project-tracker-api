@@ -168,6 +168,41 @@ export const paymentBodySchema = z.object({
 });
 export type PaymentBody = z.infer<typeof paymentBodySchema>;
 
+/** Only an online payment needs the reason; a manual one is deleted outright. */
+export const removePaymentBodySchema = z.object({ reason: z.string().trim().max(300).optional() });
+export const slipBodySchema = z.object({ attachment_id: z.uuid().optional() });
+export type SlipBody = z.infer<typeof slipBodySchema>;
+
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format bulan YYYY-MM");
+export const slipsQuerySchema = z.object({
+  status: z.enum(["missing", "all"]).default("missing"),
+  /** First and last month of `paid_on`, both inclusive. */
+  from: month.optional(),
+  to: month.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+});
+export type SlipsQuery = z.infer<typeof slipsQuerySchema>;
+export const slipListSchema = z.object({
+  items: z.array(
+    z.object({
+      payment_id: z.uuid(),
+      invoice_id: z.uuid(),
+      invoice_number: z.string().nullable(),
+      project_id: z.uuid(),
+      project_name: z.string(),
+      client_name: z.string(),
+      pph23_withheld: z.number(),
+      paid_on: date,
+      source: z.enum(PAYMENT_SOURCES),
+      received: z.boolean(),
+      attachment_id: z.uuid().nullable(),
+    })
+  ),
+  total: z.number().int(),
+  page: z.number().int(),
+});
+export type SlipList = z.infer<typeof slipListSchema>;
+
 export const letterheadLayoutSchema = z.object({
   logo: z.object({
     x: z.number().min(0).max(210),

@@ -17,11 +17,16 @@ import {
   presetBodySchema,
   projectBillingBodySchema,
   projectBillingSchema,
+  removePaymentBodySchema,
+  slipBodySchema,
+  slipListSchema,
+  slipsQuerySchema,
   termParamsSchema,
   updateInvoiceBodySchema,
   updateTermBodySchema,
 } from "./schema.js";
 import type { BillingService } from "./service.js";
+import type { SlipsService } from "./slips.js";
 
 export const ROUTE_MESSAGES = { termInvoiced: "Termin ini sudah memiliki invoice" } as const;
 
@@ -29,7 +34,8 @@ export const ROUTE_MESSAGES = { termInvoiced: "Termin ini sudah memiliki invoice
 export const billingRoutes: FastifyPluginAsyncZod<{
   billing: BillingService;
   invoices: InvoicesService;
-}> = async (app, { billing, invoices }) => {
+  slips: SlipsService;
+}> = async (app, { billing, invoices, slips }) => {
   const view = app.requirePermission(PERMISSIONS.view);
   const manage = app.requirePermission(PERMISSIONS.billingManage);
   const billingOut = { 200: envelopeSchema(projectBillingSchema) };
@@ -218,12 +224,56 @@ export const billingRoutes: FastifyPluginAsyncZod<{
     }
   );
 
+  // The reason travels in a JSON body; a manual payment is deleted without one.
   app.delete(
     "/v1/invoices/:id/payments/:pid",
+    {
+      preHandler: manage,
+      schema: {
+        params: paymentParamsSchema,
+        body: removePaymentBodySchema.nullish(),
+        response: invoiceOut,
+      },
+    },
+    async (request, reply) => {
+      const { id, pid } = request.params;
+      reply.ok(await invoices.removePayment(callerOf(request.user), id, pid, request.body?.reason));
+    }
+  );
+
+  app.post(
+    "/v1/invoices/:id/payments/:pid/pph23-slip",
+    {
+      preHandler: manage,
+      schema: {
+        params: paymentParamsSchema,
+        body: slipBodySchema.nullish(),
+        response: invoiceOut,
+      },
+    },
+    async (request, reply) => {
+      const { id, pid } = request.params;
+      reply.ok(await slips.markReceived(callerOf(request.user), id, pid, request.body ?? {}));
+    }
+  );
+
+  app.delete(
+    "/v1/invoices/:id/payments/:pid/pph23-slip",
     { preHandler: manage, schema: { params: paymentParamsSchema, response: invoiceOut } },
     async (request, reply) => {
       const { id, pid } = request.params;
-      reply.ok(await invoices.removePayment(callerOf(request.user), id, pid));
+      reply.ok(await slips.unmark(callerOf(request.user), id, pid));
+    }
+  );
+
+  app.get(
+    "/v1/pph23-slips",
+    {
+      preHandler: manage,
+      schema: { querystring: slipsQuerySchema, response: { 200: envelopeSchema(slipListSchema) } },
+    },
+    async (request, reply) => {
+      reply.ok(await slips.list(callerOf(request.user), request.query));
     }
   );
 };

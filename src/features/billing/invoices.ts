@@ -25,6 +25,7 @@ export const INVOICE_MESSAGES = {
   notPayable: "Pembayaran hanya untuk invoice yang sudah diterbitkan",
   hasPayments: "Hapus pembayaran terlebih dahulu",
   alreadyVoid: "Invoice sudah dibatalkan",
+  reasonRequired: "Alasan wajib diisi",
   pph23Locked: "PPh 23 tidak bisa diubah setelah ada pembayaran",
   pph23NotIssued: "PPh 23 hanya bisa diubah pada invoice yang sudah diterbitkan",
 } as const;
@@ -392,12 +393,31 @@ export function createInvoicesService(
       return row ? refreshStatus(row) : null;
     },
 
-    async removePayment(caller: Caller, id: string, paymentId: string): Promise<InvoiceDetail> {
+    /**
+     * A manual payment is deleted. An online one is kept, marked as deleted with who and why.
+     */
+    async removePayment(
+      caller: Caller,
+      id: string,
+      paymentId: string,
+      reason?: string
+    ): Promise<InvoiceDetail> {
       requireBilling(caller);
       const current = await mustFind(caller, id);
-      if (!(await repo.deletePayment(caller.orgId, id, paymentId))) {
-        throw new AppError(404, INVOICE_MESSAGES.notFound);
+      // Already soft-deleted rows are not listed here: they are gone for this purpose.
+      const payment = (await repo.paymentsOf(caller.orgId, id)).find((p) => p.id === paymentId);
+      if (!payment) throw new AppError(404, INVOICE_MESSAGES.notFound);
+      let removed: boolean;
+      if (payment.source === "manual") {
+        removed = await repo.deletePayment(caller.orgId, id, paymentId);
+      } else {
+        if (!reason) throw new AppError(422, INVOICE_MESSAGES.reasonRequired);
+        removed = await repo.softDeletePayment(caller.orgId, id, paymentId, {
+          deletedBy: caller.userId,
+          deleteReason: reason,
+        });
       }
+      if (!removed) throw new AppError(404, INVOICE_MESSAGES.notFound);
       return settle(caller, current);
     },
   };

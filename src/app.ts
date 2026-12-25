@@ -39,6 +39,7 @@ import { createBillingRepository } from "./features/billing/repository.js";
 import { billingRoutes } from "./features/billing/routes.js";
 import type { LetterheadLayout } from "./features/billing/schema.js";
 import { createBillingService } from "./features/billing/service.js";
+import { createSlipsService } from "./features/billing/slips.js";
 import { createBillingTriggers } from "./features/billing/triggers.js";
 import { createBooking } from "./features/calendar/booking.js";
 import { createCalendarRepository } from "./features/calendar/repository.js";
@@ -485,9 +486,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ),
   });
   await app.register(milestoneRoutes, { service: milestonesService });
+  const billingInvoices = billingOn(opts.db).invoices;
   await app.register(billingRoutes, {
     billing: createBillingService(createBillingRepository(opts.db), projectsRepo),
-    invoices: billingOn(opts.db).invoices,
+    invoices: billingInvoices,
+    slips: createSlipsService(
+      createBillingRepository(opts.db),
+      createAttachmentsRepository(opts.db),
+      billingInvoices
+    ),
   });
   const paymentsRepo = createPaymentsRepository(opts.db);
   const paymentsConfig = paymentsEnabled(env)
