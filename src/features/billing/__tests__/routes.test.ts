@@ -215,6 +215,16 @@ describe("billing routes", () => {
       billing_email: null,
     });
     expect(put.json().data.pph23_enabled).toBe(true);
+    const without = await call(pm, "PUT", `/v1/projects/${id}/billing`, {
+      contract_value: 20_000_000,
+      ppn_enabled: true,
+      billing_name: "PT Klien",
+      billing_address: null,
+      billing_npwp: null,
+      billing_email: null,
+    });
+    expect(without.statusCode).toBe(200);
+    expect(without.json().data.pph23_enabled).toBe(true);
     const inv = (
       await call(pm, "POST", `/v1/projects/${id}/payment-terms/${termId}/invoice`)
     ).json().data.id;

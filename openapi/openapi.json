@@ -8782,7 +8782,6 @@
                 "required": [
                   "contract_value",
                   "ppn_enabled",
-                  "pph23_enabled",
                   "billing_name",
                   "billing_address",
                   "billing_npwp",

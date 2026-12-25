@@ -184,7 +184,7 @@ export function createBillingService(repo: BillingRepository, projects: Projects
       await repo.updateProject(caller.orgId, projectId, {
         contractValue: body.contract_value,
         ppnEnabled: body.ppn_enabled,
-        pph23Enabled: body.pph23_enabled,
+        ...(body.pph23_enabled !== undefined && { pph23Enabled: body.pph23_enabled }),
         billingName: body.billing_name,
         billingAddress: body.billing_address,
         billingNpwp: body.billing_npwp,

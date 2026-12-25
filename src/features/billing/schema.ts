@@ -45,7 +45,8 @@ export type BillingProfile = z.infer<typeof billingProfileSchema>;
 export const projectBillingBodySchema = z.object({
   contract_value: rupiah.nullable(),
   ppn_enabled: z.boolean(),
-  pph23_enabled: z.boolean(),
+  /** Omitted: the stored value is kept (older web clients do not send it). */
+  pph23_enabled: z.boolean().optional(),
   billing_name: optionalText(150),
   billing_address: optionalText(500),
   billing_npwp: optionalText(30),
