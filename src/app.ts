@@ -25,7 +25,7 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import type { Db } from "./db/client.js";
-import type { Env } from "./env.js";
+import { type Env, paymentsEnabled } from "./env.js";
 import { createActivityRecorder } from "./features/activities/recorder.js";
 import { createActivitiesRepository } from "./features/activities/repository.js";
 import { activityRoutes } from "./features/activities/routes.js";
@@ -87,6 +87,9 @@ import { noteRoutes } from "./features/notes/routes.js";
 import { createNotesService } from "./features/notes/service.js";
 import { notificationRoutes } from "./features/notifications/routes.js";
 import { createNotificationsService } from "./features/notifications/service.js";
+import { paymentGatewayRoutes } from "./features/payments/gateway-routes.js";
+import { createGatewayService } from "./features/payments/gateway-service.js";
+import { createPaymentsRepository } from "./features/payments/repository.js";
 import { createProjectsRepository } from "./features/projects/repository.js";
 import { projectRoutes } from "./features/projects/routes.js";
 import { createProjectsService } from "./features/projects/service.js";
@@ -134,6 +137,8 @@ export type BuildAppOptions = {
   emailTransport?: EmailTransport;
   /** Google Calendar client; default from env when all four Google variables are set. Tests inject a fake. */
   googleCalendar?: GoogleCalendarClient;
+  /** HTTP to Midtrans; tests inject a fake. */
+  midtransFetch?: typeof fetch;
 };
 
 function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
@@ -473,6 +478,17 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(billingRoutes, {
     billing: createBillingService(createBillingRepository(opts.db), projectsRepo),
     invoices: billingOn(opts.db).invoices,
+  });
+  await app.register(paymentGatewayRoutes, {
+    service: createGatewayService(createPaymentsRepository(opts.db), {
+      ...(paymentsEnabled(env) && {
+        config: {
+          key: Buffer.from(env.PAYMENT_CREDENTIALS_KEY as string, "base64"),
+          publicApiUrl: env.PUBLIC_API_URL as string,
+        },
+      }),
+      fetch: opts.midtransFetch,
+    }),
   });
   const documentsService = createDocumentsService({
     letterheads: createLetterheadRepository(opts.db),

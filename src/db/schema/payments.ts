@@ -37,6 +37,11 @@ export const orgPaymentGateways = pgTable(
     mode: text("mode", { enum: GATEWAY_MODES }).notNull(),
     connectedBy: text("connected_by").notNull(),
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set on disconnect. The row and keys stay so a late notification still verifies. */
+    disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+    /** The Signature Key replaced last, honoured until `previousKeyUntil`. */
+    previousSignatureKeyEnc: text("previous_signature_key_enc"),
+    previousKeyUntil: timestamp("previous_key_until", { withTimezone: true }),
     updatedAt: updatedAt(),
   },
   (t) => [
