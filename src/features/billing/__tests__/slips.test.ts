@@ -12,7 +12,13 @@ import {
 } from "../../../__tests__/helpers.js";
 import { buildApp } from "../../../app.js";
 import type { Db } from "../../../db/client.js";
-import { attachments, invoicePayments, invoices, paymentTerms } from "../../../db/schema/index.js";
+import {
+  attachments,
+  invoicePayments,
+  invoices,
+  paymentTerms,
+  projects,
+} from "../../../db/schema/index.js";
 
 let issuer: DevIssuer;
 let app: FastifyInstance;
@@ -304,6 +310,25 @@ describe("GET /v1/pph23-slips", () => {
       older,
     ]);
     expect(await list("?page=2")).toEqual({ items: [], total: 2, page: 2 });
+  });
+
+  it("keeps an archived project's slips listed, markable and unmarkable", async () => {
+    const inv = await issuedInvoice();
+    const pid = await midtransPayment(inv.id);
+    await db.update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, inv.projectId));
+
+    expect((await list()).items).toEqual([expect.objectContaining({ payment_id: pid })]);
+    const marked = await call(pm, "POST", slip(inv.id, pid));
+    expect(marked.statusCode).toBe(200);
+    expect(marked.json().data).toMatchObject({ pay_url: null });
+    expect(marked.json().data.payments[0]).toMatchObject({ pph23_slip_received: true });
+    expect(await list()).toMatchObject({ items: [], total: 0 });
+    expect((await list("?status=all")).items[0]).toMatchObject({ received: true });
+    expect((await call(pm, "DELETE", slip(inv.id, pid))).statusCode).toBe(200);
+    expect((await list()).total).toBe(1);
+
+    expect((await call(client, "POST", slip(inv.id, pid))).statusCode).toBe(403);
+    expect((await call(other, "POST", slip(inv.id, pid))).statusCode).toBe(404);
   });
 
   it("month filter", async () => {

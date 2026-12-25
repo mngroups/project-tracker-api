@@ -24,12 +24,12 @@ function nextMonthStart(month: string): string {
 export function createSlipsService(
   repo: BillingRepository,
   attachments: Pick<AttachmentsRepository, "findInProject">,
-  invoices: Pick<InvoicesService, "get">
+  invoices: Pick<InvoicesService, "getIncludingArchived">
 ) {
-  /** A live payment of an invoice the caller may see. */
+  /** A live payment of an invoice the caller may see, archived projects included. */
   async function mustFind(caller: Caller, invoiceId: string, paymentId: string) {
     requireBilling(caller);
-    const invoice = await invoices.get(caller, invoiceId);
+    const invoice = await invoices.getIncludingArchived(caller, invoiceId);
     const payment = (await repo.paymentsOf(caller.orgId, invoiceId)).find(
       (p) => p.id === paymentId
     );
@@ -56,7 +56,7 @@ export function createSlipsService(
         // Marking again without a file keeps the one already there.
         pph23SlipAttachmentId: file ?? payment.pph23SlipAttachmentId,
       });
-      return invoices.get(caller, invoiceId);
+      return invoices.getIncludingArchived(caller, invoiceId);
     },
 
     async unmark(caller: Caller, invoiceId: string, paymentId: string): Promise<InvoiceDetail> {
@@ -66,7 +66,7 @@ export function createSlipsService(
         pph23SlipMarkedBy: null,
         pph23SlipAttachmentId: null,
       });
-      return invoices.get(caller, invoiceId);
+      return invoices.getIncludingArchived(caller, invoiceId);
     },
 
     async list(caller: Caller, query: SlipsQuery): Promise<SlipList> {

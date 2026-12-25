@@ -185,6 +185,25 @@ export function createBillingRepository(db: Db) {
       return row ?? null;
     },
 
+    /** Like the projects repository's `findProject`, but archived projects are found too. */
+    async findProjectWithArchived(
+      caller: ScopeCaller & { orgId: string },
+      projectId: string
+    ): Promise<ProjectRow | null> {
+      const [row] = await db
+        .select()
+        .from(projects)
+        .where(
+          and(
+            eq(projects.orgId, caller.orgId),
+            eq(projects.id, projectId),
+            visibleProjects(caller, projects.id)
+          )
+        )
+        .limit(1);
+      return row ?? null;
+    },
+
     milestonesOf(orgId: string, projectId: string): Promise<{ id: string; title: string }[]> {
       return db
         .select({ id: milestones.id, title: milestones.title })
@@ -508,8 +527,8 @@ export function createBillingRepository(db: Db) {
     },
 
     /**
-     * Payments that withheld PPh 23, newest first, soft-deleted ones left out. Only projects the
-     * caller can open (see `findProject`), so every row can be acted on.
+     * Payments that withheld PPh 23, newest first, soft-deleted ones left out. Archived projects
+     * are included: every withholding is still to be claimed as tax credit.
      */
     async listSlips(caller: ScopeCaller & { orgId: string }, f: SlipFilter) {
       const where = and(
@@ -519,7 +538,6 @@ export function createBillingRepository(db: Db) {
         f.missingOnly ? isNull(invoicePayments.pph23SlipReceivedAt) : undefined,
         f.from ? gte(invoicePayments.paidOn, f.from) : undefined,
         f.before ? lt(invoicePayments.paidOn, f.before) : undefined,
-        isNull(projects.archivedAt),
         visibleProjects(caller, projects.id)
       );
       const [rows, [total]] = await Promise.all([

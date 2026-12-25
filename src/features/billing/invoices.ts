@@ -90,7 +90,11 @@ export function createInvoicesService(
     return row;
   }
 
-  async function present(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+  async function present(
+    caller: Caller,
+    row: InvoiceRow,
+    { payLink = true } = {}
+  ): Promise<InvoiceDetail> {
     const [items, payments] = await Promise.all([
       repo.itemsOf(row.orgId, row.id),
       repo.allPaymentsOf(row.orgId, row.id),
@@ -114,7 +118,7 @@ export function createInvoicesService(
       pph23_enabled: row.pph23Enabled,
       pph23_expected: pph23Expected(row.subtotal, row.pph23Enabled),
       amount_due: due,
-      pay_url: (await deps.payLinks?.urlFor(caller, row, due)) ?? null,
+      pay_url: (payLink && (await deps.payLinks?.urlFor(caller, row, due))) || null,
       notes: row.notes,
       settled: live.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0),
       items: items.map((i) => ({
@@ -235,6 +239,18 @@ export function createInvoicesService(
 
     async get(caller: Caller, id: string): Promise<InvoiceDetail> {
       return present(caller, await mustFind(caller, id));
+    },
+
+    /**
+     * For bukti potong, which outlives its project: billing managers also reach invoices of
+     * archived projects. No pay link there, as the public pay page does not open them.
+     */
+    async getIncludingArchived(caller: Caller, id: string): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const row = await repo.findInvoice(caller.orgId, id);
+      const project = row && (await repo.findProjectWithArchived(caller, row.projectId));
+      if (!row || !project) throw new AppError(404, INVOICE_MESSAGES.notFound);
+      return present(caller, row, { payLink: !project.archivedAt });
     },
 
     async update(caller: Caller, id: string, body: UpdateInvoiceBody): Promise<InvoiceDetail> {
