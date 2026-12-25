@@ -346,6 +346,45 @@ describe("void", () => {
     });
   });
 
+  it("is not undone by an online payment whose refresh read the invoice just before the void", async () => {
+    await billing.putProfile(pm, PROFILE);
+    const inv = await invoices.issue(pm, (await draft()).id, ISSUE);
+    const repo = createBillingRepository(db);
+    let race = true;
+    // The webhook's transaction reads the invoice; staff void it and commit; then it writes.
+    const racing = createInvoicesService(
+      {
+        ...repo,
+        async findInvoice(orgId: string, id: string) {
+          const row = await repo.findInvoice(orgId, id);
+          if (race) {
+            race = false;
+            await invoices.void(pm, id);
+            // The late Midtrans payment the refresh is about.
+            await db.insert(invoicePayments).values({
+              orgId,
+              invoiceId: id,
+              paidOn: "2026-12-26",
+              amountReceived: inv.total,
+              recordedBy: "midtrans",
+              recordedByName: "Midtrans",
+              source: "midtrans",
+            });
+          }
+          return row;
+        },
+      },
+      createProjectsRepository(db),
+      createActivityRecorder(createActivitiesRepository(db))
+    );
+    const after = await racing.refreshAfterPayment(pm.orgId, inv.id);
+    expect(after?.row.status).toBe("void");
+    expect(after?.settled).toBe(inv.total);
+    expect((await repo.findInvoice(pm.orgId, inv.id))?.status).toBe("void");
+    const [term] = await db.select().from(paymentTerms).where(eq(paymentTerms.id, termIds[1]!));
+    expect(term?.status).toBe("scheduled");
+  });
+
   it("puts the term back on schedule so a new draft can be made", async () => {
     const inv = await draft();
     expect((await invoices.void(pm, inv.id)).status).toBe("void");

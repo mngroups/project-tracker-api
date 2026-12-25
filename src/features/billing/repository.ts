@@ -459,6 +459,23 @@ export function createBillingRepository(db: Db) {
       return row ?? null;
     },
 
+    /**
+     * A payment status, only while the invoice is not void: a void committed meanwhile wins.
+     * Null when it is void (or not this org's).
+     */
+    async setPaymentStatus(
+      orgId: string,
+      id: string,
+      status: "issued" | "partially_paid" | "paid"
+    ): Promise<InvoiceRow | null> {
+      const [row] = await db
+        .update(invoices)
+        .set({ status })
+        .where(and(eq(invoices.orgId, orgId), eq(invoices.id, id), ne(invoices.status, "void")))
+        .returning();
+      return row ?? null;
+    },
+
     async setInvoiceStatus(
       orgId: string,
       id: string,

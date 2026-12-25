@@ -141,16 +141,21 @@ export function createInvoicesService(
   }
 
   /**
-   * Recomputes the status from payments and keeps the term in step. A void invoice stays void
-   * (a late online payment is still recorded on it), and its term is left alone: the term is
-   * scheduled again or belongs to the invoice re-issued for it (one live invoice per term).
+   * Recomputes the status from payments and keeps the term in step. A void invoice stays void,
+   * also one voided after `row` was read (a late online payment is still recorded on it), and
+   * its term is left alone: the term is scheduled again or belongs to the invoice re-issued for
+   * it (one live invoice per term).
    */
   async function refreshStatus(row: InvoiceRow): Promise<{ row: InvoiceRow; settled: number }> {
     const payments = await repo.paymentsOf(row.orgId, row.id);
     const settled = payments.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0);
     if (row.status === "void") return { row, settled };
     const status = paymentStatus(row.total, payments);
-    const updated = (await repo.setInvoiceStatus(row.orgId, row.id, { status })) ?? row;
+    // Guarded: `row` may be stale, and a void committed since must not be overwritten.
+    const updated = await repo.setPaymentStatus(row.orgId, row.id, status);
+    if (!updated) {
+      return { row: (await repo.findInvoice(row.orgId, row.id)) ?? row, settled };
+    }
     if (row.termId) {
       await repo.setTermStatus(row.orgId, row.termId, status === "paid" ? "paid" : "invoiced");
     }
