@@ -13,6 +13,7 @@ import {
   issueBodySchema,
   paymentBodySchema,
   paymentParamsSchema,
+  pph23BodySchema,
   presetBodySchema,
   projectBillingBodySchema,
   projectBillingSchema,
@@ -175,6 +176,18 @@ export const billingRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       reply.ok(await invoices.issue(callerOf(request.user), request.params.id, request.body ?? {}));
+    }
+  );
+
+  app.patch(
+    "/v1/invoices/:id/pph23",
+    {
+      preHandler: manage,
+      schema: { params: invoiceParamsSchema, body: pph23BodySchema, response: invoiceOut },
+    },
+    async (request, reply) => {
+      const { id } = request.params;
+      reply.ok(await invoices.setPph23(callerOf(request.user), id, request.body.enabled));
     }
   );
 

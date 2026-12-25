@@ -34,6 +34,7 @@ async function projectWithMilestone(kind: "client" | "internal") {
 const BILLING_BODY = {
   contract_value: 10_000_000,
   ppn_enabled: false,
+  pph23_enabled: false,
   billing_name: null,
   billing_address: null,
   billing_npwp: null,

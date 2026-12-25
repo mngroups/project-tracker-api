@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, lte, ne, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type BillingProfileRow,
@@ -28,6 +28,7 @@ export type ProjectBillingValues = Partial<
     ProjectRow,
     | "contractValue"
     | "ppnEnabled"
+    | "pph23Enabled"
     | "paymentScheme"
     | "billingName"
     | "billingAddress"
@@ -51,7 +52,7 @@ export type NewPayment = Omit<
 // Fully qualified: in a single-table select Drizzle prints `${invoices.id}` as a bare "id",
 // which inside this subquery would bind to invoice_payments.id.
 const settledSql =
-  sql<number>`coalesce((select sum(p.amount_received + p.pph23_withheld) from invoice_payments p where p.invoice_id = "invoices"."id"), 0)::bigint`.mapWith(
+  sql<number>`coalesce((select sum(p.amount_received + p.pph23_withheld) from invoice_payments p where p.invoice_id = "invoices"."id" and p.deleted_at is null), 0)::bigint`.mapWith(
     Number
   );
 
@@ -94,6 +95,17 @@ export function createBillingRepository(db: Db) {
       .values(drafts.map((t, i) => ({ ...t, orgId, projectId, position: next + i })))
       .returning();
   };
+
+  const selectPayments = (
+    orgId: string,
+    invoiceId: string,
+    extra?: SQL
+  ): Promise<InvoicePaymentRow[]> =>
+    db
+      .select()
+      .from(invoicePayments)
+      .where(and(eq(invoicePayments.orgId, orgId), eq(invoicePayments.invoiceId, invoiceId), extra))
+      .orderBy(asc(invoicePayments.paidOn), asc(invoicePayments.createdAt));
 
   return {
     async getProfile(orgId: string): Promise<BillingProfileRow | null> {
@@ -298,13 +310,13 @@ export function createBillingRepository(db: Db) {
         .orderBy(asc(invoiceItems.position));
     },
 
-    paymentsOf(orgId: string, invoiceId: string): Promise<InvoicePaymentRow[]> {
-      return db
-        .select()
-        .from(invoicePayments)
-        .where(and(eq(invoicePayments.orgId, orgId), eq(invoicePayments.invoiceId, invoiceId)))
-        .orderBy(asc(invoicePayments.paidOn), asc(invoicePayments.createdAt));
-    },
+    /** The payments that count: soft-deleted rows are left out. */
+    paymentsOf: (orgId: string, invoiceId: string): Promise<InvoicePaymentRow[]> =>
+      selectPayments(orgId, invoiceId, isNull(invoicePayments.deletedAt)),
+
+    /** Every payment row, soft-deleted ones included, for display. */
+    allPaymentsOf: (orgId: string, invoiceId: string): Promise<InvoicePaymentRow[]> =>
+      selectPayments(orgId, invoiceId),
 
     /** Updates an invoice only while it still has status `from` (guards concurrent edits). */
     async updateInvoice(

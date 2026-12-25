@@ -65,6 +65,7 @@ async function billedProject() {
   const put = await call(pm, "PUT", `/v1/projects/${id}/billing`, {
     contract_value: 20_000_000,
     ppn_enabled: true,
+    pph23_enabled: false,
     billing_name: "PT Klien",
     billing_address: "Jl. Klien",
     billing_npwp: null,
@@ -151,6 +152,7 @@ describe("billing routes", () => {
     const res = await call(pm, "PUT", `/v1/projects/${id}/billing`, {
       contract_value: -1,
       ppn_enabled: false,
+      pph23_enabled: false,
       billing_name: null,
       billing_address: null,
       billing_npwp: null,
@@ -199,6 +201,36 @@ describe("billing routes", () => {
       (await call(pm, "DELETE", `/v1/invoices/${inv}/payments/${pid}`)).json().data.status
     ).toBe("issued");
     expect((await call(pm, "POST", `/v1/invoices/${inv}/void`)).json().data.status).toBe("void");
+  });
+
+  it("stores the project's PPh 23 flag and patches it on an issued invoice", async () => {
+    const { id, termId } = await billedProject();
+    const put = await call(pm, "PUT", `/v1/projects/${id}/billing`, {
+      contract_value: 20_000_000,
+      ppn_enabled: true,
+      pph23_enabled: true,
+      billing_name: "PT Klien",
+      billing_address: null,
+      billing_npwp: null,
+      billing_email: null,
+    });
+    expect(put.json().data.pph23_enabled).toBe(true);
+    const inv = (
+      await call(pm, "POST", `/v1/projects/${id}/payment-terms/${termId}/invoice`)
+    ).json().data.id;
+    const url = `/v1/invoices/${inv}/pph23`;
+    expect((await call(pm, "PATCH", url, { enabled: false })).statusCode).toBe(422);
+    await call(pm, "POST", `/v1/invoices/${inv}/issue`, {});
+
+    expect((await call(client, "PATCH", url, { enabled: false })).statusCode).toBe(403);
+    expect((await call(other, "PATCH", url, { enabled: false })).statusCode).toBe(404);
+    expect((await call(pm, "PATCH", url, {})).statusCode).toBe(422);
+    const off = await call(pm, "PATCH", url, { enabled: false });
+    expect(off.json().data).toMatchObject({
+      pph23_enabled: false,
+      amount_due: 22_199_999,
+      pay_url: null,
+    });
   });
 
   it("returns the profile once set", async () => {

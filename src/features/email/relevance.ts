@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { intakes, invoicePayments, invoices, milestones, projects } from "../../db/schema/index.js";
 import type { Relevance } from "./dispatcher.js";
@@ -56,7 +56,11 @@ export function createRelevance(db: Db): Relevance {
       })
       .from(invoicePayments)
       .where(
-        and(eq(invoicePayments.orgId, row.orgId), eq(invoicePayments.invoiceId, data.invoiceId))
+        and(
+          eq(invoicePayments.orgId, row.orgId),
+          eq(invoicePayments.invoiceId, data.invoiceId),
+          isNull(invoicePayments.deletedAt)
+        )
       );
     return { send: true, data: { outstanding: Math.max(0, inv.total - (paid?.sum ?? 0)) } };
   };

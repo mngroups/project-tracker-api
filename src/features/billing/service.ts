@@ -104,6 +104,7 @@ export function createBillingService(repo: BillingRepository, projects: Projects
     return {
       contract_value: project.contractValue,
       ppn_enabled: project.ppnEnabled,
+      pph23_enabled: project.pph23Enabled,
       payment_scheme: project.paymentScheme,
       billing: {
         name: project.billingName,
@@ -183,6 +184,7 @@ export function createBillingService(repo: BillingRepository, projects: Projects
       await repo.updateProject(caller.orgId, projectId, {
         contractValue: body.contract_value,
         ppnEnabled: body.ppn_enabled,
+        pph23Enabled: body.pph23_enabled,
         billingName: body.billing_name,
         billingAddress: body.billing_address,
         billingNpwp: body.billing_npwp,

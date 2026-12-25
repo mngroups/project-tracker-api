@@ -29,6 +29,7 @@ const PROFILE = {
 const BILLING = {
   contract_value: 50_000_000,
   ppn_enabled: true,
+  pph23_enabled: false,
   billing_name: "PT Klien",
   billing_address: "Jl. Klien 2",
   billing_npwp: null,

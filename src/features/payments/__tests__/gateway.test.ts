@@ -118,6 +118,7 @@ async function invoice(): Promise<string> {
   await call(pm, "PUT", `/v1/projects/${project}/billing`, {
     contract_value: 20_000_000,
     ppn_enabled: true,
+    pph23_enabled: false,
     billing_name: "PT Klien",
     billing_address: "Jl. Klien",
     billing_npwp: null,

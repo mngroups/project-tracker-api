@@ -4,7 +4,7 @@ import type { InvoiceRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { EmailNotifier } from "../email/notifier.js";
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
-import { computeTotals, paymentStatus } from "./money.js";
+import { amountDue, computeTotals, paymentStatus, pph23Expected } from "./money.js";
 import type { BillingRepository, NewItem } from "./repository.js";
 import type {
   InvoiceDetail,
@@ -24,6 +24,8 @@ export const INVOICE_MESSAGES = {
   notPayable: "Pembayaran hanya untuk invoice yang sudah diterbitkan",
   hasPayments: "Hapus pembayaran terlebih dahulu",
   alreadyVoid: "Invoice sudah dibatalkan",
+  pph23Locked: "PPh 23 tidak bisa diubah setelah ada pembayaran",
+  pph23NotIssued: "PPh 23 hanya bisa diubah pada invoice yang sudah diterbitkan",
 } as const;
 
 const MONTHS = [
@@ -87,8 +89,9 @@ export function createInvoicesService(
   async function present(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
     const [items, payments] = await Promise.all([
       repo.itemsOf(row.orgId, row.id),
-      repo.paymentsOf(row.orgId, row.id),
+      repo.allPaymentsOf(row.orgId, row.id),
     ]);
+    const live = payments.filter((p) => !p.deletedAt);
     const full = caller.canManageBilling;
     return {
       id: row.id,
@@ -103,8 +106,12 @@ export function createInvoicesService(
       ppn: row.ppn,
       total: row.total,
       ppn_enabled: row.ppnEnabled,
+      pph23_enabled: row.pph23Enabled,
+      pph23_expected: pph23Expected(row.subtotal, row.pph23Enabled),
+      amount_due: amountDue(row, live).amountDue,
+      pay_url: null,
       notes: row.notes,
-      settled: payments.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0),
+      settled: live.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0),
       items: items.map((i) => ({
         id: i.id,
         description: i.description,
@@ -119,6 +126,11 @@ export function createInvoicesService(
         pph23_withheld: p.pph23Withheld,
         reference: full ? p.reference : null,
         recorded_by_name: full ? p.recordedByName : null,
+        source: p.source,
+        deleted: p.deletedAt !== null,
+        delete_reason: full ? p.deleteReason : null,
+        pph23_slip_received: p.pph23SlipReceivedAt !== null,
+        pph23_slip_attachment_id: p.pph23SlipAttachmentId,
       })),
       snapshot: (row.snapshot as InvoiceSnapshot | null) ?? null,
     };
@@ -262,6 +274,7 @@ export function createInvoicesService(
         issueDate,
         dueDate: current.dueDate ?? addDays(issueDate, profile.defaultDueDays),
         snapshot,
+        pph23Enabled: project.pph23Enabled,
         issuedBy: caller.userId,
       });
       if (!row) throw new AppError(422, INVOICE_MESSAGES.notDraft);
@@ -279,6 +292,21 @@ export function createInvoicesService(
           dueDate: row.dueDate,
         });
       }
+      return present(caller, row);
+    },
+
+    /** Turns PPh 23 on or off on an issued invoice nobody has paid yet. */
+    async setPph23(caller: Caller, id: string, enabled: boolean): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      if (!PAYABLE.has(current.status)) throw new AppError(422, INVOICE_MESSAGES.pph23NotIssued);
+      if ((await repo.paymentsOf(caller.orgId, id)).length > 0) {
+        throw new AppError(422, INVOICE_MESSAGES.pph23Locked);
+      }
+      const row = await repo.updateInvoice(caller.orgId, id, current.status, {
+        pph23Enabled: enabled,
+      });
+      if (!row) throw new AppError(422, INVOICE_MESSAGES.pph23NotIssued);
       return present(caller, row);
     },
 

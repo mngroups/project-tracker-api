@@ -248,6 +248,16 @@ function invoiceBody(inv: InvoiceDetail, snap: InvoiceSnapshot): ReactNode[] {
         totalRow("Total", inv.total, true)
       )
     ),
+    ...(inv.pph23_enabled
+      ? [
+          t(
+            [s.muted, { marginTop: 6, textAlign: "right" }],
+            `Bila dipotong PPh 23 (2% × subtotal): ${formatRupiah(inv.pph23_expected)}. ` +
+              `Jumlah dibayar: ${formatRupiah(inv.total - inv.pph23_expected)}`,
+            { key: "pph23" }
+          ),
+        ]
+      : []),
     h(
       View,
       {

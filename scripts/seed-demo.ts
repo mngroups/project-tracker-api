@@ -759,6 +759,7 @@ export async function seedBilling(db: Db, orgId: string, today: string): Promise
   await billing.putProjectBilling(caller, demo.id, {
     contract_value: 60_000_000,
     ppn_enabled: true,
+    pph23_enabled: false,
     billing_name: "PT Budi Makmur",
     billing_address: "Jl. Gatot Subroto Kav. 5, Jakarta",
     billing_npwp: null,

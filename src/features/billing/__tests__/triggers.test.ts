@@ -55,6 +55,7 @@ async function dpProject(
   await billing.putProjectBilling(pm, id, {
     contract_value: 1_000,
     ppn_enabled: false,
+    pph23_enabled: false,
     billing_name: "K",
     billing_address: null,
     billing_npwp: null,
