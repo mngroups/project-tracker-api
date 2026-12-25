@@ -70,7 +70,7 @@ export type PayDeps = {
   documents: Pick<DocumentsService, "renderIssuedInvoicePdf">;
   gateways: Pick<GatewayService, "openGateway">;
   /** Unset when online payments are not configured. */
-  config?: { publicApiUrl: string };
+  config?: { publicApiUrl: string; appUrl: string };
   /** Where org logos are served from (central auth). */
   authIssuer: string;
   /** Applies what Midtrans says about a pending attempt (missed or late webhooks). */
@@ -223,8 +223,9 @@ export function createPayService(d: PayDeps) {
       if (open) return { token: open.snapToken, redirect_url: open.redirectUrl, ...popup };
 
       const orderId = orderIdOf(invoice.number as string);
-      // Taken before the call, so ours never outlives Midtrans' own expiry.
-      const expiresAt = new Date(Date.now() + ATTEMPT_MS);
+      // Whole seconds, as Midtrans takes it: its expiry and ours are then the same instant.
+      const startTime = new Date(Math.floor(Date.now() / 1000) * 1000);
+      const expiresAt = new Date(startTime.getTime() + ATTEMPT_MS);
       const client = invoice.snapshot?.client;
       const midtrans = createMidtransClient({ serverKey: keys.serverKey, fetch: d.fetch });
       const snap = await midtrans
@@ -234,6 +235,8 @@ export function createPayService(d: PayDeps) {
           notificationUrl: webhookUrlOf(d.config.publicApiUrl, gateway.publicId),
           ...(client && { customer: { name: client.name, email: client.email } }),
           itemName: `Invoice ${invoice.number}`,
+          startTime,
+          finishUrl: payUrlOf(d.config.appUrl, token),
         })
         .catch((error: unknown) => {
           if (!(error instanceof MidtransError)) throw error;

@@ -39,6 +39,7 @@ export type GatewayServiceOptions = {
   /** Unset when online payments are not configured. */
   config?: { key: Buffer; publicApiUrl: string };
   fetch?: typeof fetch;
+  log?: { warn(obj: object, msg: string): void };
 };
 
 export function createGatewayService(repo: PaymentsRepository, opts: GatewayServiceOptions) {
@@ -76,7 +77,8 @@ export function createGatewayService(repo: PaymentsRepository, opts: GatewayServ
 
   /**
    * Cancels what clients could still pay, with the keys that created it, before those keys go
-   * away. Any failure refuses the change.
+   * away. Any failure refuses the change, except keys Midtrans no longer accepts (401): they can
+   * never cancel, and a late settlement is still verified with the kept Signature Key.
    */
   async function cancelPending(orgId: string, serverKey: string): Promise<void> {
     const midtrans = createMidtransClient({ serverKey, fetch: opts.fetch });
@@ -85,7 +87,13 @@ export function createGatewayService(repo: PaymentsRepository, opts: GatewayServ
         try {
           await midtrans.cancel(attempt.orderId);
         } catch (err) {
-          if (!(err instanceof MidtransError && ALREADY_DONE.has(err.status ?? 0))) throw err;
+          const status = err instanceof MidtransError ? (err.status ?? 0) : 0;
+          if (status === 401) {
+            opts.log?.warn(
+              { orgId, orderId: attempt.orderId },
+              "Midtrans refused the old keys, attempt marked failed without cancelling"
+            );
+          } else if (!ALREADY_DONE.has(status)) throw err;
         }
         await repo.failAttempt(orgId, attempt.id);
       })

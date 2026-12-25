@@ -339,6 +339,37 @@ describe("payment gateway routes", () => {
     }
   );
 
+  // Keys revoked or regenerated in Midtrans can no longer cancel anything: they must not lock
+  // the org out of replacing them.
+  it.each([
+    ["PUT", () => put(OTHER_KEYS)],
+    ["DELETE", () => del()],
+  ])("%s goes through when the old keys answer a cancel with 401", async (_method, change) => {
+    await put();
+    await attempt(await invoice(), "INV-revoked");
+    answers["INV-revoked"] = 401;
+    expect((await change()).statusCode).toBe(200);
+    expect(await statuses()).toEqual({ "INV-revoked": "failed" });
+  });
+
+  it("warns about a 401 cancel without keys or Midtrans' answer", async () => {
+    await put();
+    await attempt(await invoice(), "INV-revoked");
+    const warn = vi.fn();
+    const revoked: typeof fetch = async () =>
+      new Response(JSON.stringify({ status_message: "secret body" }), { status: 401 });
+    const gateways = createGatewayService(createPaymentsRepository(db), {
+      config: { key: KEY, publicApiUrl: PAYMENT_ENV.PUBLIC_API_URL },
+      fetch: revoked,
+      log: { warn },
+    });
+    await gateways.disconnect({ orgId: ORG_A } as Parameters<typeof gateways.disconnect>[0]);
+    expect(warn).toHaveBeenCalledWith(
+      { orgId: ORG_A, orderId: "INV-revoked" },
+      "Midtrans refused the old keys, attempt marked failed without cancelling"
+    );
+  });
+
   it("PUT with keys of a different merchant also cancels pending attempts first", async () => {
     await put();
     const before = await row();

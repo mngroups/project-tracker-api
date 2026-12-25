@@ -330,6 +330,27 @@ describe("checkout", () => {
     expect((await view(token)).json().data.waiting).toBe(true);
   });
 
+  it("checkout starts Midtrans' expiry at the attempt's own clock and returns to the pay page", async () => {
+    await connect();
+    const token = await linkOf(await issued());
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T18:02:03.456Z") });
+    try {
+      await checkout(token);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(snaps[0]?.body.expiry).toEqual({
+      start_time: "2027-01-01 01:02:03 +0700",
+      unit: "hour",
+      duration: 24,
+    });
+    expect(snaps[0]?.body.callbacks).toEqual({
+      finish: `https://app.example.test/bayar/${token}`,
+    });
+    const [row] = await attempts();
+    expect(row?.expiresAt.toISOString()).toBe("2027-01-01T18:02:03.000Z");
+  });
+
   it("checkout reuses a pending unexpired attempt with the same amount", async () => {
     await connect();
     const token = await linkOf(await issued());

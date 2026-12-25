@@ -503,11 +503,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ? {
         key: Buffer.from(env.PAYMENT_CREDENTIALS_KEY as string, "base64"),
         publicApiUrl: env.PUBLIC_API_URL as string,
+        appUrl: env.APP_URL as string,
       }
     : undefined;
   const gatewayService = createGatewayService(paymentsRepo, {
     config: paymentsConfig,
     fetch: opts.midtransFetch,
+    log: app.log,
   });
   await app.register(paymentGatewayRoutes, { service: gatewayService });
   const documentsService = createDocumentsService({

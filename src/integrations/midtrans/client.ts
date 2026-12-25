@@ -38,7 +38,15 @@ export type SnapInput = {
   notificationUrl: string;
   customer?: { name: string; email?: string | null };
   itemName: string;
+  /** When the payment window opens; our attempt's expiry is counted from the same instant. */
+  startTime: Date;
+  /** Where Midtrans' own page sends the client afterwards. */
+  finishUrl: string;
 };
+
+/** Midtrans' time format, in WIB (a fixed +07:00), whatever this machine's zone is. */
+const wibTime = (at: Date) =>
+  `${new Date(at.getTime() + 7 * 3_600_000).toISOString().slice(0, 19).replace("T", " ")} +0700`;
 
 export function modeOfKey(key: string): "sandbox" | "production" {
   return key.startsWith("SB-") ? "sandbox" : "production";
@@ -105,7 +113,13 @@ export function createMidtransClient(opts: { serverKey: string; fetch?: typeof f
               ...(customer.email && { email: customer.email }),
             },
           }),
-          expiry: { unit: "hour", duration: PAYMENT_HOURS },
+          // Without start_time Midtrans may count from when a payment method is picked.
+          expiry: {
+            start_time: wibTime(input.startTime),
+            unit: "hour",
+            duration: PAYMENT_HOURS,
+          },
+          callbacks: { finish: input.finishUrl },
         },
       });
       const { token, redirect_url: redirectUrl } = json;

@@ -22,6 +22,9 @@ const snapInput = {
   notificationUrl: "https://api.test/v1/webhooks/midtrans/pub1",
   customer: { name: "PT Klien", email: "klien@x.id" },
   itemName: "Invoice INV/1",
+  // 01:02:03 on 1 January in Jakarta, still the old year in UTC.
+  startTime: new Date("2026-12-31T18:02:03.000Z"),
+  finishUrl: "https://app.test/bayar/tok",
 };
 const created = () => res(201, { token: "tok", redirect_url: "https://pay.test/tok" });
 
@@ -57,7 +60,8 @@ describe("createSnap", () => {
       transaction_details: { order_id: "PT-INV1-abc123", gross_amount: 1_500_000 },
       item_details: [{ id: "invoice", price: 1_500_000, quantity: 1, name: "Invoice INV/1" }],
       customer_details: { first_name: "PT Klien", email: "klien@x.id" },
-      expiry: { unit: "hour", duration: 24 },
+      expiry: { start_time: "2027-01-01 01:02:03 +0700", unit: "hour", duration: 24 },
+      callbacks: { finish: "https://app.test/bayar/tok" },
     });
   });
 
