@@ -1,7 +1,10 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
+  type GatewayMode,
+  type InvoiceRow,
   invoicePaymentAttempts,
+  invoices,
   orgPaymentGateways,
   type PaymentAttemptRow,
   type PaymentGatewayRow,
@@ -13,9 +16,90 @@ export type GatewayValues = Omit<
   "id" | "orgId" | "publicId" | "updatedAt"
 >;
 
-/** Queries only. Every query filters by `org_id`, except the lookup by `public_id`. */
+export type NewAttempt = Omit<
+  typeof invoicePaymentAttempts.$inferInsert,
+  "id" | "orgId" | "createdAt" | "updatedAt"
+>;
+
+/**
+ * Queries only. Every query filters by `org_id`, except the two that resolve the org for a
+ * public caller: by the gateway's `public_id` and by a pay token's hash.
+ */
 export function createPaymentsRepository(db: Db) {
+  /** Attempts of one invoice that a client could still pay. */
+  const openAttempts = (orgId: string, invoiceId: string) =>
+    and(
+      eq(invoicePaymentAttempts.orgId, orgId),
+      eq(invoicePaymentAttempts.invoiceId, invoiceId),
+      eq(invoicePaymentAttempts.status, "pending"),
+      gt(invoicePaymentAttempts.expiresAt, new Date())
+    );
+
   return {
+    /** For the public pay page, which learns the org from here. */
+    async invoiceByPayTokenHash(hash: string): Promise<InvoiceRow | null> {
+      const [row] = await db
+        .select()
+        .from(invoices)
+        .where(eq(invoices.payTokenHash, hash))
+        .limit(1);
+      return row ?? null;
+    },
+
+    /** Only while the version is unchanged, so a concurrent rotate is never undone. */
+    async setPayTokenHash(
+      orgId: string,
+      invoiceId: string,
+      version: number,
+      hash: string
+    ): Promise<void> {
+      await db
+        .update(invoices)
+        .set({ payTokenHash: hash })
+        .where(
+          and(
+            eq(invoices.orgId, orgId),
+            eq(invoices.id, invoiceId),
+            eq(invoices.payLinkVersion, version)
+          )
+        );
+    },
+
+    async hasPendingAttempt(orgId: string, invoiceId: string): Promise<boolean> {
+      const rows = await db
+        .select({ id: invoicePaymentAttempts.id })
+        .from(invoicePaymentAttempts)
+        .where(openAttempts(orgId, invoiceId))
+        .limit(1);
+      return rows.length > 0;
+    },
+
+    /** An open attempt for exactly these amounts, made with keys of the same mode. */
+    async reusableAttempt(
+      orgId: string,
+      invoiceId: string,
+      match: { grossAmount: number; pph23Portion: number; mode: GatewayMode }
+    ): Promise<PaymentAttemptRow | null> {
+      const [row] = await db
+        .select()
+        .from(invoicePaymentAttempts)
+        .where(
+          and(
+            openAttempts(orgId, invoiceId),
+            eq(invoicePaymentAttempts.grossAmount, match.grossAmount),
+            eq(invoicePaymentAttempts.pph23Portion, match.pph23Portion),
+            eq(invoicePaymentAttempts.mode, match.mode)
+          )
+        )
+        .orderBy(desc(invoicePaymentAttempts.createdAt))
+        .limit(1);
+      return row ?? null;
+    },
+
+    async insertAttempt(orgId: string, values: NewAttempt): Promise<void> {
+      await db.insert(invoicePaymentAttempts).values({ ...values, orgId });
+    },
+
     /** The org's row even when disconnected: callers check `disconnectedAt`. */
     async gatewayOf(orgId: string): Promise<PaymentGatewayRow | null> {
       const [row] = await db

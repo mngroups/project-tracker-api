@@ -3,6 +3,7 @@ import type { Caller } from "../../auth-context.js";
 import type { InvoiceRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { EmailNotifier } from "../email/notifier.js";
+import type { PayLinks } from "../payments/pay-service.js";
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
 import { amountDue, computeTotals, paymentStatus, pph23Expected } from "./money.js";
 import type { BillingRepository, NewItem } from "./repository.js";
@@ -66,6 +67,8 @@ export type InvoicesDeps = {
   letterheadFor?: (orgId: string) => Promise<LetterheadSnapshot | null>;
   /** Emails the client once an invoice is issued; never throws. */
   email?: EmailNotifier;
+  /** Online pay links; unset when online payments are not configured. */
+  payLinks?: Pick<PayLinks, "urlFor">;
 };
 
 /** Business logic of invoices: no Fastify, no SQL. */
@@ -93,6 +96,7 @@ export function createInvoicesService(
     ]);
     const live = payments.filter((p) => !p.deletedAt);
     const full = caller.canManageBilling;
+    const due = amountDue(row, live).amountDue;
     return {
       id: row.id,
       project_id: row.projectId,
@@ -108,8 +112,8 @@ export function createInvoicesService(
       ppn_enabled: row.ppnEnabled,
       pph23_enabled: row.pph23Enabled,
       pph23_expected: pph23Expected(row.subtotal, row.pph23Enabled),
-      amount_due: amountDue(row, live).amountDue,
-      pay_url: null,
+      amount_due: due,
+      pay_url: (await deps.payLinks?.urlFor(caller, row, due)) ?? null,
       notes: row.notes,
       settled: live.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0),
       items: items.map((i) => ({
@@ -308,6 +312,14 @@ export function createInvoicesService(
       });
       if (!row) throw new AppError(422, INVOICE_MESSAGES.pph23NotIssued);
       return present(caller, row);
+    },
+
+    /** "Buat ulang link": the old pay link stops working at once. */
+    async rotatePayLink(caller: Caller, id: string): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      const row = await repo.bumpPayLinkVersion(caller.orgId, id);
+      return present(caller, row ?? current);
     },
 
     async void(caller: Caller, id: string): Promise<InvoiceDetail> {

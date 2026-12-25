@@ -192,6 +192,14 @@ export const billingRoutes: FastifyPluginAsyncZod<{
   );
 
   app.post(
+    "/v1/invoices/:id/pay-link/rotate",
+    { preHandler: manage, schema: { params: invoiceParamsSchema, response: invoiceOut } },
+    async (request, reply) => {
+      reply.ok(await invoices.rotatePayLink(callerOf(request.user), request.params.id));
+    }
+  );
+
+  app.post(
     "/v1/invoices/:id/void",
     { preHandler: manage, schema: { params: invoiceParamsSchema, response: invoiceOut } },
     async (request, reply) => {

@@ -22,6 +22,10 @@ const PREVIOUS_KEY_MS = 25 * 3_600_000;
 /** Cancel answers meaning the order can no longer be paid: unknown, or already final. */
 const ALREADY_DONE = new Set([404, 412]);
 
+/** Where Midtrans sends this gateway's notifications. */
+export const webhookUrlOf = (publicApiUrl: string, publicId: string) =>
+  `${publicApiUrl.replace(/\/+$/, "")}/v1/webhooks/midtrans/${publicId}`;
+
 export type OpenGateway = {
   serverKey: string;
   signatureKey: string;
@@ -59,14 +63,14 @@ export function createGatewayService(repo: PaymentsRepository, opts: GatewayServ
 
   function view(row: PaymentGatewayRow | null): GatewayView {
     const live = row && !row.disconnectedAt ? row : null;
-    const base = opts.config?.publicApiUrl.replace(/\/+$/, "");
+    const base = opts.config?.publicApiUrl;
     return {
       connected: live !== null,
       enabled: opts.config !== undefined,
       mode: live?.mode ?? null,
       client_key: live?.clientKey ?? null,
       connected_at: live?.connectedAt.toISOString() ?? null,
-      webhook_url: live && base ? `${base}/v1/webhooks/midtrans/${live.publicId}` : null,
+      webhook_url: live && base ? webhookUrlOf(base, live.publicId) : null,
     };
   }
 

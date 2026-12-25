@@ -89,6 +89,8 @@ import { notificationRoutes } from "./features/notifications/routes.js";
 import { createNotificationsService } from "./features/notifications/service.js";
 import { paymentGatewayRoutes } from "./features/payments/gateway-routes.js";
 import { createGatewayService } from "./features/payments/gateway-service.js";
+import { createPayLinks, createPayService } from "./features/payments/pay-service.js";
+import { publicPayRoutes } from "./features/payments/public-routes.js";
 import { createPaymentsRepository } from "./features/payments/repository.js";
 import { createProjectsRepository } from "./features/projects/repository.js";
 import { projectRoutes } from "./features/projects/routes.js";
@@ -176,13 +178,13 @@ function rateLimitKey(request: FastifyRequest): string {
 }
 
 /**
- * Secret tokens live in URLs (the intake path `/v1/intake/<token>...` and the email preference
- * query `?t=`), so the request serializer logs a placeholder instead. Same fields as Fastify's
+ * Secret tokens live in URLs (the intake and pay paths `/v1/intake/<token>...` and
+ * `/v1/pay/<token>...`, and the email preference query `?t=`), so the request serializer logs a placeholder instead. Same fields as Fastify's
  * default serializer.
  */
 export function redactIntakeUrl(url: string): string {
   return url
-    .replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token")
+    .replace(/^(\/v1\/(?:intake|pay)\/)[^/?#]*/, "$1:token")
     .replace(/^(\/v1\/email\/[^?#]*\?(?:[^#]*&)?t=)[^&#]*/, "$1:token");
 }
 
@@ -406,6 +408,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const invoices = createInvoicesService(bRepo, pRepo, act, {
       letterheadFor,
       email: notifierOn(d),
+      ...(paymentsEnabled(env) && {
+        payLinks: createPayLinks(createPaymentsRepository(d), {
+          secret: env.PAY_LINK_SECRET as string,
+          appUrl: env.APP_URL as string,
+        }),
+      }),
     });
     return { invoices, triggers: createBillingTriggers(bRepo, invoices) };
   };
@@ -479,17 +487,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     billing: createBillingService(createBillingRepository(opts.db), projectsRepo),
     invoices: billingOn(opts.db).invoices,
   });
-  await app.register(paymentGatewayRoutes, {
-    service: createGatewayService(createPaymentsRepository(opts.db), {
-      ...(paymentsEnabled(env) && {
-        config: {
-          key: Buffer.from(env.PAYMENT_CREDENTIALS_KEY as string, "base64"),
-          publicApiUrl: env.PUBLIC_API_URL as string,
-        },
-      }),
-      fetch: opts.midtransFetch,
-    }),
+  const paymentsRepo = createPaymentsRepository(opts.db);
+  const paymentsConfig = paymentsEnabled(env)
+    ? {
+        key: Buffer.from(env.PAYMENT_CREDENTIALS_KEY as string, "base64"),
+        publicApiUrl: env.PUBLIC_API_URL as string,
+      }
+    : undefined;
+  const gatewayService = createGatewayService(paymentsRepo, {
+    config: paymentsConfig,
+    fetch: opts.midtransFetch,
   });
+  await app.register(paymentGatewayRoutes, { service: gatewayService });
   const documentsService = createDocumentsService({
     letterheads: createLetterheadRepository(opts.db),
     billing: createBillingRepository(opts.db),
@@ -498,6 +507,19 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     authIssuer: env.AUTH_ISSUER,
   });
   await app.register(documentRoutes, { service: documentsService });
+  await app.register(publicPayRoutes, {
+    service: createPayService({
+      repo: paymentsRepo,
+      billing: createBillingRepository(opts.db),
+      invoices: billingOn(opts.db).invoices,
+      documents: documentsService,
+      gateways: gatewayService,
+      config: paymentsConfig,
+      authIssuer: env.AUTH_ISSUER,
+      fetch: opts.midtransFetch,
+      log: app.log,
+    }),
+  });
   const emailRepo = createEmailRepository(opts.db);
   const emailJobs = {
     appUrl: emailAppUrl,

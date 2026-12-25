@@ -449,6 +449,16 @@ export function createBillingRepository(db: Db) {
       return rows.length > 0;
     },
 
+    /** Revokes the pay link: the token derives from the version, so its hash goes too. */
+    async bumpPayLinkVersion(orgId: string, id: string): Promise<InvoiceRow | null> {
+      const [row] = await db
+        .update(invoices)
+        .set({ payLinkVersion: sql`${invoices.payLinkVersion} + 1`, payTokenHash: null })
+        .where(and(eq(invoices.orgId, orgId), eq(invoices.id, id)))
+        .returning();
+      return row ?? null;
+    },
+
     async setInvoiceStatus(
       orgId: string,
       id: string,
