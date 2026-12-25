@@ -79,12 +79,13 @@ export function createSlipsService(
         limit: PAGE_SIZE,
       });
       return {
-        items: rows.map(({ payment, invoice, projectName, billingName }) => ({
+        items: rows.map(({ payment, invoice, projectName, projectArchivedAt, billingName }) => ({
           payment_id: payment.id,
           invoice_id: invoice.id,
           invoice_number: invoice.number,
           project_id: invoice.projectId,
           project_name: projectName,
+          project_archived: projectArchivedAt !== null,
           client_name:
             (invoice.snapshot as InvoiceSnapshot | null)?.client.name ?? billingName ?? "",
           pph23_withheld: payment.pph23Withheld,

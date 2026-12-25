@@ -190,6 +190,8 @@ export const slipListSchema = z.object({
       invoice_number: z.string().nullable(),
       project_id: z.uuid(),
       project_name: z.string(),
+      /** Its invoice cannot be opened then. */
+      project_archived: z.boolean(),
       client_name: z.string(),
       pph23_withheld: z.number(),
       paid_on: date,

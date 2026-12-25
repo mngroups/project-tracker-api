@@ -546,6 +546,7 @@ export function createBillingRepository(db: Db) {
             payment: invoicePayments,
             invoice: invoices,
             projectName: projects.name,
+            projectArchivedAt: projects.archivedAt,
             billingName: projects.billingName,
           })
           .from(invoicePayments)

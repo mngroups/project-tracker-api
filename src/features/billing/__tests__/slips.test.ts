@@ -294,6 +294,7 @@ describe("GET /v1/pph23-slips", () => {
         invoice_number: b.number,
         project_id: b.projectId,
         project_name: "Proyek B",
+        project_archived: false,
         client_name: "PT Beta",
         pph23_withheld: 400_000,
         paid_on: "2026-12-20",
@@ -317,7 +318,9 @@ describe("GET /v1/pph23-slips", () => {
     const pid = await midtransPayment(inv.id);
     await db.update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, inv.projectId));
 
-    expect((await list()).items).toEqual([expect.objectContaining({ payment_id: pid })]);
+    expect((await list()).items).toEqual([
+      expect.objectContaining({ payment_id: pid, project_archived: true }),
+    ]);
     const marked = await call(pm, "POST", slip(inv.id, pid));
     expect(marked.statusCode).toBe(200);
     expect(marked.json().data).toMatchObject({ pay_url: null });
