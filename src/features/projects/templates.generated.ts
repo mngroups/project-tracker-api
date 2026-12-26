@@ -1032,6 +1032,10 @@ export const PLAYBOOK_TEMPLATES = [
             title: "Simpan catatan teknis",
             internal: true,
           },
+          {
+            title: "Ekspor pelanggan",
+            internal: true,
+          },
         ],
       },
     ],
