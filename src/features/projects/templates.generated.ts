@@ -890,6 +890,10 @@ export const PLAYBOOK_TEMPLATES = [
             internal: true,
           },
           {
+            title: "Tagih setup sebelum mulai mengerjakan",
+            internal: true,
+          },
+          {
             title: "Nyalakan Mode uji selama build",
             internal: true,
           },
@@ -1010,6 +1014,10 @@ export const PLAYBOOK_TEMPLATES = [
             title: "Pemeriksaan sebelum dibuka",
             internal: true,
           },
+          {
+            title: "Buka toko",
+            internal: true,
+          },
         ],
       },
       {
@@ -1080,6 +1088,10 @@ export const PLAYBOOK_TEMPLATES = [
           },
           {
             title: "Pasang paket dan lokasi",
+            internal: true,
+          },
+          {
+            title: "Tagih setup sebelum mulai mengerjakan",
             internal: true,
           },
           {
@@ -1217,6 +1229,10 @@ export const PLAYBOOK_TEMPLATES = [
             title: "Pemeriksaan sebelum dibuka",
             internal: true,
           },
+          {
+            title: "Buka toko",
+            internal: true,
+          },
         ],
       },
       {
@@ -1323,6 +1339,10 @@ export const PLAYBOOK_TEMPLATES = [
           },
           {
             title: "Pasang paket dan lokasi",
+            internal: true,
+          },
+          {
+            title: "Tagih setup sebelum mulai mengerjakan",
             internal: true,
           },
           {
@@ -1462,6 +1482,10 @@ export const PLAYBOOK_TEMPLATES = [
           },
           {
             title: "Pemeriksaan sebelum dibuka",
+            internal: true,
+          },
+          {
+            title: "Buka toko",
             internal: true,
           },
         ],
