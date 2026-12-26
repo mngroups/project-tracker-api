@@ -83,6 +83,7 @@ async function issuedInvoice() {
   await call(pm, "PUT", `/v1/projects/${project}/billing`, {
     contract_value: 1_000,
     ppn_enabled: false,
+    pph23_enabled: false,
     billing_name: "PT Klien",
     billing_address: null,
     billing_npwp: null,

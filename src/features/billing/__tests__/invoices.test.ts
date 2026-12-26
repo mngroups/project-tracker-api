@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "../../../__tests__/db.js";
 import { addMember, callerFixture, clientCaller } from "../../../__tests__/helpers.js";
 import type { Db } from "../../../db/client.js";
-import { activities, paymentTerms, projects } from "../../../db/schema/index.js";
+import { activities, invoicePayments, paymentTerms, projects } from "../../../db/schema/index.js";
 import { createActivityRecorder } from "../../activities/recorder.js";
 import { createActivitiesRepository } from "../../activities/repository.js";
 import { createProjectsRepository } from "../../projects/repository.js";
@@ -50,6 +50,7 @@ async function setup(ppn = true) {
   await billing.putProjectBilling(pm, projectId, {
     contract_value: 50_000_000,
     ppn_enabled: ppn,
+    pph23_enabled: false,
     billing_name: "PT Klien",
     billing_address: "Jl. Klien",
     billing_npwp: "01.234.567.8-901.000",
@@ -215,6 +216,120 @@ describe("payments", () => {
   });
 });
 
+describe("PPh 23", () => {
+  const PAYMENT = {
+    paid_on: "2026-12-20",
+    amount_received: 1_000_000,
+    pph23_withheld: 0,
+    reference: "TRF",
+  };
+  const enableOnProject = () =>
+    db.update(projects).set({ pph23Enabled: true }).where(eq(projects.id, projectId));
+
+  async function issued(subtotal?: number) {
+    await billing.putProfile(pm, PROFILE);
+    const inv = await draft();
+    if (subtotal) {
+      await invoices.update(pm, inv.id, {
+        items: [{ description: "Jasa", qty: 1, unit_price: subtotal }],
+      });
+    }
+    return invoices.issue(pm, inv.id, ISSUE);
+  }
+
+  it("issue copies the project's PPh 23 flag", async () => {
+    await enableOnProject();
+    const inv = await issued();
+    expect(inv).toMatchObject({ pph23_enabled: true, pph23_expected: 400_000, pay_url: null });
+    await db.update(projects).set({ pph23Enabled: false }).where(eq(projects.id, projectId));
+    expect((await invoices.get(pm, inv.id)).pph23_enabled).toBe(true);
+  });
+
+  it("PATCH pph23 toggles an issued invoice without payments", async () => {
+    const inv = await issued();
+    expect(inv).toMatchObject({ pph23_enabled: false, amount_due: 22_199_999 });
+    expect(await invoices.setPph23(pm, inv.id, true)).toMatchObject({
+      pph23_enabled: true,
+      pph23_expected: 400_000,
+      amount_due: 21_799_999,
+      total: 22_199_999,
+    });
+    expect(await invoices.setPph23(pm, inv.id, false)).toMatchObject({
+      pph23_enabled: false,
+      amount_due: 22_199_999,
+    });
+  });
+
+  it("PATCH pph23 is refused after a payment", async () => {
+    const inv = await issued();
+    await invoices.addPayment(pm, inv.id, PAYMENT);
+    await expect(invoices.setPph23(pm, inv.id, true)).rejects.toMatchObject({
+      code: 422,
+      message: "PPh 23 tidak bisa diubah setelah ada pembayaran",
+    });
+  });
+
+  it("PATCH pph23 is refused on a draft and on a void invoice", async () => {
+    const inv = await draft();
+    const refused = {
+      code: 422,
+      message: "PPh 23 hanya bisa diubah pada invoice yang sudah diterbitkan",
+    };
+    await expect(invoices.setPph23(pm, inv.id, true)).rejects.toMatchObject(refused);
+    await invoices.void(pm, inv.id);
+    await expect(invoices.setPph23(pm, inv.id, true)).rejects.toMatchObject(refused);
+  });
+
+  it("detail returns amount_due for subtotal 10_000_000 with PPN and PPh", async () => {
+    await enableOnProject();
+    const inv = await issued(10_000_000);
+    expect(inv).toMatchObject({
+      total: 11_099_999,
+      pph23_expected: 200_000,
+      amount_due: 10_899_999,
+    });
+  });
+
+  it("ignores a soft-deleted payment in status, amount_due and totals", async () => {
+    await enableOnProject();
+    const inv = await issued();
+    await db.insert(invoicePayments).values({
+      orgId: pm.orgId,
+      invoiceId: inv.id,
+      paidOn: "2026-12-19",
+      amountReceived: 22_199_999,
+      pph23Withheld: 0,
+      reference: "Midtrans",
+      recordedBy: "midtrans",
+      recordedByName: "Midtrans",
+      source: "midtrans",
+      deletedAt: new Date(),
+      deletedBy: "u",
+      deleteReason: "Refund",
+    });
+    const after = await invoices.addPayment(pm, inv.id, PAYMENT);
+    expect(after).toMatchObject({
+      status: "partially_paid",
+      settled: 1_000_000,
+      amount_due: 20_799_999,
+    });
+    expect(after.payments).toHaveLength(2);
+    expect(after.payments[0]).toMatchObject({
+      source: "midtrans",
+      deleted: true,
+      delete_reason: "Refund",
+      pph23_slip_received: false,
+      pph23_slip_attachment_id: null,
+    });
+    expect(after.payments[1]).toMatchObject({ source: "manual", deleted: false });
+    expect((await billing.getProjectBilling(pm, projectId)).totals.received).toBe(1_000_000);
+
+    await addMember(db, projectId, "client-1");
+    const seen = await invoices.get(clientCaller(), inv.id);
+    expect(seen.payments[0]).toMatchObject({ deleted: true, delete_reason: null });
+  });
+});
+
 describe("void", () => {
   it("is refused while payments exist", async () => {
     await billing.putProfile(pm, PROFILE);
@@ -229,6 +344,45 @@ describe("void", () => {
       code: 422,
       message: "Hapus pembayaran terlebih dahulu",
     });
+  });
+
+  it("is not undone by an online payment whose refresh read the invoice just before the void", async () => {
+    await billing.putProfile(pm, PROFILE);
+    const inv = await invoices.issue(pm, (await draft()).id, ISSUE);
+    const repo = createBillingRepository(db);
+    let race = true;
+    // The webhook's transaction reads the invoice; staff void it and commit; then it writes.
+    const racing = createInvoicesService(
+      {
+        ...repo,
+        async findInvoice(orgId: string, id: string) {
+          const row = await repo.findInvoice(orgId, id);
+          if (race) {
+            race = false;
+            await invoices.void(pm, id);
+            // The late Midtrans payment the refresh is about.
+            await db.insert(invoicePayments).values({
+              orgId,
+              invoiceId: id,
+              paidOn: "2026-12-26",
+              amountReceived: inv.total,
+              recordedBy: "midtrans",
+              recordedByName: "Midtrans",
+              source: "midtrans",
+            });
+          }
+          return row;
+        },
+      },
+      createProjectsRepository(db),
+      createActivityRecorder(createActivitiesRepository(db))
+    );
+    const after = await racing.refreshAfterPayment(pm.orgId, inv.id);
+    expect(after?.row.status).toBe("void");
+    expect(after?.settled).toBe(inv.total);
+    expect((await repo.findInvoice(pm.orgId, inv.id))?.status).toBe("void");
+    const [term] = await db.select().from(paymentTerms).where(eq(paymentTerms.id, termIds[1]!));
+    expect(term?.status).toBe("scheduled");
   });
 
   it("puts the term back on schedule so a new draft can be made", async () => {

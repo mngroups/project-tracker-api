@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import { intakes, invoicePayments, invoices, projects } from "../../db/schema/index.js";
 
@@ -65,7 +65,13 @@ export function createReportsRepository(db: Db) {
         })
         .from(invoicePayments)
         .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
-        .where(and(eq(invoicePayments.orgId, orgId), inArray(invoices.status, [...BILLED])))
+        .where(
+          and(
+            eq(invoicePayments.orgId, orgId),
+            inArray(invoices.status, [...BILLED]),
+            isNull(invoicePayments.deletedAt)
+          )
+        )
         .orderBy(
           asc(invoicePayments.paidOn),
           asc(invoicePayments.createdAt),

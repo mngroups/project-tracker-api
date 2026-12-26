@@ -148,6 +148,20 @@
       "when": 1798042481985,
       "tag": "0020_same_warstar",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798202499823,
+      "tag": "0021_rare_skrulls",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798203939890,
+      "tag": "0022_married_pet_avengers",
+      "breakpoints": true
     }
   ]
 }

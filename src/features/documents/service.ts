@@ -180,6 +180,10 @@ export function createDocumentsService(d: DocumentsDeps) {
         due_date: null,
         ...totals,
         ppn_enabled: true,
+        pph23_enabled: false,
+        pph23_expected: 0,
+        amount_due: totals.total,
+        pay_url: null,
         notes: "",
         settled: 0,
         items: [

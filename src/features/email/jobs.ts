@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   activities,
@@ -107,9 +107,12 @@ async function outstandingOf(db: Db, list: OpenInvoice[]): Promise<Map<string, n
     })
     .from(invoicePayments)
     .where(
-      inArray(
-        invoicePayments.invoiceId,
-        list.map((i) => i.id)
+      and(
+        inArray(
+          invoicePayments.invoiceId,
+          list.map((i) => i.id)
+        ),
+        isNull(invoicePayments.deletedAt)
       )
     )
     .groupBy(invoicePayments.invoiceId);

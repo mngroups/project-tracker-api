@@ -4,5 +4,6 @@ export * from "./calendar.js";
 export * from "./email.js";
 export * from "./intakes.js";
 export * from "./leads.js";
+export * from "./payments.js";
 export * from "./projects.js";
 export * from "./uat.js";

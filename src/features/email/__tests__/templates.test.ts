@@ -90,6 +90,19 @@ describe("renderEmail bodies", () => {
     expect(html).toContain("1234567890");
   });
 
+  it("invoice email offers Bayar online only when it carries a pay link", () => {
+    const payHref = "https://app.test/bayar/tok";
+    const { html, text } = renderEmail({ ...invoice, payHref, amountDue: 9_800_000 }, brand);
+    expect(html).toContain(`href="${payHref}"`);
+    expect(html).toContain("Bayar online");
+    expect(text).toContain(`Bayar online: ${payHref}`);
+    expect(text).toContain("Bayar Rp 9.800.000 langsung dari link ini");
+
+    const plain = renderEmail(invoice, brand);
+    expect(plain.html).not.toContain("Bayar online");
+    expect(plain.text).not.toContain("langsung dari link ini");
+  });
+
   it("weekly summary carries the unsubscribe link, action emails do not", () => {
     expect(renderEmail(weekly, brand).html).toContain("https://app.test/email/berhenti?t=tok");
     expect(renderEmail(weekly, brand).html).toContain("Berhenti menerima update mingguan");

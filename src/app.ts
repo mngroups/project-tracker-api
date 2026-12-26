@@ -25,7 +25,7 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import type { Db } from "./db/client.js";
-import type { Env } from "./env.js";
+import { type Env, paymentsEnabled } from "./env.js";
 import { createActivityRecorder } from "./features/activities/recorder.js";
 import { createActivitiesRepository } from "./features/activities/repository.js";
 import { activityRoutes } from "./features/activities/routes.js";
@@ -39,6 +39,7 @@ import { createBillingRepository } from "./features/billing/repository.js";
 import { billingRoutes } from "./features/billing/routes.js";
 import type { LetterheadLayout } from "./features/billing/schema.js";
 import { createBillingService } from "./features/billing/service.js";
+import { createSlipsService } from "./features/billing/slips.js";
 import { createBillingTriggers } from "./features/billing/triggers.js";
 import { createBooking } from "./features/calendar/booking.js";
 import { createCalendarRepository } from "./features/calendar/repository.js";
@@ -87,6 +88,13 @@ import { noteRoutes } from "./features/notes/routes.js";
 import { createNotesService } from "./features/notes/service.js";
 import { notificationRoutes } from "./features/notifications/routes.js";
 import { createNotificationsService } from "./features/notifications/service.js";
+import { paymentGatewayRoutes } from "./features/payments/gateway-routes.js";
+import { createGatewayService } from "./features/payments/gateway-service.js";
+import { createPayLinks, createPayService } from "./features/payments/pay-service.js";
+import { publicPayRoutes } from "./features/payments/public-routes.js";
+import { createPaymentsRepository } from "./features/payments/repository.js";
+import { createSettlement } from "./features/payments/settlement.js";
+import { midtransWebhookRoutes } from "./features/payments/webhook-routes.js";
 import { createProjectsRepository } from "./features/projects/repository.js";
 import { projectRoutes } from "./features/projects/routes.js";
 import { createProjectsService } from "./features/projects/service.js";
@@ -134,6 +142,8 @@ export type BuildAppOptions = {
   emailTransport?: EmailTransport;
   /** Google Calendar client; default from env when all four Google variables are set. Tests inject a fake. */
   googleCalendar?: GoogleCalendarClient;
+  /** HTTP to Midtrans; tests inject a fake. */
+  midtransFetch?: typeof fetch;
 };
 
 function presignerFromEnv(env: Env, keyPrefix?: string): Presigner {
@@ -171,13 +181,13 @@ function rateLimitKey(request: FastifyRequest): string {
 }
 
 /**
- * Secret tokens live in URLs (the intake path `/v1/intake/<token>...` and the email preference
- * query `?t=`), so the request serializer logs a placeholder instead. Same fields as Fastify's
+ * Secret tokens live in URLs (the intake and pay paths `/v1/intake/<token>...` and
+ * `/v1/pay/<token>...`, and the email preference query `?t=`), so the request serializer logs a placeholder instead. Same fields as Fastify's
  * default serializer.
  */
 export function redactIntakeUrl(url: string): string {
   return url
-    .replace(/^(\/v1\/intake\/)[^/?#]*/, "$1:token")
+    .replace(/^(\/v1\/(?:intake|pay)\/)[^/?#]*/, "$1:token")
     .replace(/^(\/v1\/email\/[^?#]*\?(?:[^#]*&)?t=)[^&#]*/, "$1:token");
 }
 
@@ -394,6 +404,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const row = await createLetterheadRepository(opts.db).forDocument(orgId, "invoice");
     return row ? { id: row.id, s3Key: row.s3Key, layout: row.layout as LetterheadLayout } : null;
   };
+  const payLinksOn = (d: Db) =>
+    paymentsEnabled(env)
+      ? createPayLinks(createPaymentsRepository(d), {
+          secret: env.PAY_LINK_SECRET as string,
+          appUrl: env.APP_URL as string,
+        })
+      : undefined;
   const billingOn = (d: Db) => {
     const act = createActivityRecorder(createActivitiesRepository(d));
     const bRepo = createBillingRepository(d);
@@ -401,6 +418,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     const invoices = createInvoicesService(bRepo, pRepo, act, {
       letterheadFor,
       email: notifierOn(d),
+      payLinks: payLinksOn(d),
     });
     return { invoices, triggers: createBillingTriggers(bRepo, invoices) };
   };
@@ -470,10 +488,30 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ),
   });
   await app.register(milestoneRoutes, { service: milestonesService });
+  const billingInvoices = billingOn(opts.db).invoices;
   await app.register(billingRoutes, {
     billing: createBillingService(createBillingRepository(opts.db), projectsRepo),
-    invoices: billingOn(opts.db).invoices,
+    invoices: billingInvoices,
+    slips: createSlipsService(
+      createBillingRepository(opts.db),
+      createAttachmentsRepository(opts.db),
+      billingInvoices
+    ),
   });
+  const paymentsRepo = createPaymentsRepository(opts.db);
+  const paymentsConfig = paymentsEnabled(env)
+    ? {
+        key: Buffer.from(env.PAYMENT_CREDENTIALS_KEY as string, "base64"),
+        publicApiUrl: env.PUBLIC_API_URL as string,
+        appUrl: env.APP_URL as string,
+      }
+    : undefined;
+  const gatewayService = createGatewayService(paymentsRepo, {
+    config: paymentsConfig,
+    fetch: opts.midtransFetch,
+    log: app.log,
+  });
+  await app.register(paymentGatewayRoutes, { service: gatewayService });
   const documentsService = createDocumentsService({
     letterheads: createLetterheadRepository(opts.db),
     billing: createBillingRepository(opts.db),
@@ -482,6 +520,43 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     authIssuer: env.AUTH_ISSUER,
   });
   await app.register(documentRoutes, { service: documentsService });
+  // Recording a payment touches the payment, invoice, term, attempt and outbox: one transaction,
+  // and the staff email goes out once it is committed.
+  const settlement = createSettlement({
+    repo: paymentsRepo,
+    gateways: gatewayService,
+    atomic: async (fn) => {
+      const ids: string[] = [];
+      const result = await opts.db.transaction((t) => {
+        const tx = t as unknown as Db;
+        return fn({
+          repo: createPaymentsRepository(tx),
+          invoices: billingOn(tx).invoices,
+          notify: async (notice) => {
+            ids.push(...(await staffEmail.onlinePayment(notice, tx)));
+          },
+        });
+      });
+      if (ids.length > 0) await flushEmail(ids);
+      return result;
+    },
+    log: app.log,
+  });
+  await app.register(midtransWebhookRoutes, { service: settlement });
+  await app.register(publicPayRoutes, {
+    service: createPayService({
+      settlement,
+      repo: paymentsRepo,
+      billing: createBillingRepository(opts.db),
+      invoices: billingOn(opts.db).invoices,
+      documents: documentsService,
+      gateways: gatewayService,
+      config: paymentsConfig,
+      authIssuer: env.AUTH_ISSUER,
+      fetch: opts.midtransFetch,
+      log: app.log,
+    }),
+  });
   const emailRepo = createEmailRepository(opts.db);
   const emailJobs = {
     appUrl: emailAppUrl,
@@ -494,7 +569,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     enabled: env.EMAIL_ENABLED,
     repo: emailRepo,
     transport: opts.emailTransport ?? createEmailTransport(env, app.log),
-    relevance: createRelevance(opts.db),
+    relevance: createRelevance(opts.db, payLinksOn(opts.db)),
     invoicePdf: (orgId, id) => documentsService.renderIssuedInvoicePdf(orgId, id),
     orgLogo: (slug) => fetchLogo(env.AUTH_ISSUER, slug),
     poweredByLogo: POWERED_BY_LOGO,

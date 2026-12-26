@@ -3,8 +3,9 @@ import type { Caller } from "../../auth-context.js";
 import type { InvoiceRow } from "../../db/schema/index.js";
 import type { ActivityRecorder } from "../activities/recorder.js";
 import type { EmailNotifier } from "../email/notifier.js";
+import type { PayLinks } from "../payments/pay-service.js";
 import { isUniqueViolation, type ProjectsRepository } from "../projects/repository.js";
-import { computeTotals, paymentStatus } from "./money.js";
+import { amountDue, computeTotals, paymentStatus, pph23Expected } from "./money.js";
 import type { BillingRepository, NewItem } from "./repository.js";
 import type {
   InvoiceDetail,
@@ -24,6 +25,9 @@ export const INVOICE_MESSAGES = {
   notPayable: "Pembayaran hanya untuk invoice yang sudah diterbitkan",
   hasPayments: "Hapus pembayaran terlebih dahulu",
   alreadyVoid: "Invoice sudah dibatalkan",
+  reasonRequired: "Alasan wajib diisi",
+  pph23Locked: "PPh 23 tidak bisa diubah setelah ada pembayaran",
+  pph23NotIssued: "PPh 23 hanya bisa diubah pada invoice yang sudah diterbitkan",
 } as const;
 
 const MONTHS = [
@@ -64,6 +68,8 @@ export type InvoicesDeps = {
   letterheadFor?: (orgId: string) => Promise<LetterheadSnapshot | null>;
   /** Emails the client once an invoice is issued; never throws. */
   email?: EmailNotifier;
+  /** Online pay links; unset when online payments are not configured. */
+  payLinks?: Pick<PayLinks, "urlFor">;
 };
 
 /** Business logic of invoices: no Fastify, no SQL. */
@@ -84,12 +90,18 @@ export function createInvoicesService(
     return row;
   }
 
-  async function present(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+  async function present(
+    caller: Caller,
+    row: InvoiceRow,
+    { payLink = true } = {}
+  ): Promise<InvoiceDetail> {
     const [items, payments] = await Promise.all([
       repo.itemsOf(row.orgId, row.id),
-      repo.paymentsOf(row.orgId, row.id),
+      repo.allPaymentsOf(row.orgId, row.id),
     ]);
+    const live = payments.filter((p) => !p.deletedAt);
     const full = caller.canManageBilling;
+    const due = amountDue(row, live).amountDue;
     return {
       id: row.id,
       project_id: row.projectId,
@@ -103,8 +115,12 @@ export function createInvoicesService(
       ppn: row.ppn,
       total: row.total,
       ppn_enabled: row.ppnEnabled,
+      pph23_enabled: row.pph23Enabled,
+      pph23_expected: pph23Expected(row.subtotal, row.pph23Enabled),
+      amount_due: due,
+      pay_url: (payLink && (await deps.payLinks?.urlFor(caller, row, due))) || null,
       notes: row.notes,
-      settled: payments.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0),
+      settled: live.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0),
       items: items.map((i) => ({
         id: i.id,
         description: i.description,
@@ -119,20 +135,40 @@ export function createInvoicesService(
         pph23_withheld: p.pph23Withheld,
         reference: full ? p.reference : null,
         recorded_by_name: full ? p.recordedByName : null,
+        source: p.source,
+        deleted: p.deletedAt !== null,
+        delete_reason: full ? p.deleteReason : null,
+        pph23_slip_received: p.pph23SlipReceivedAt !== null,
+        pph23_slip_attachment_id: p.pph23SlipAttachmentId,
       })),
       snapshot: (row.snapshot as InvoiceSnapshot | null) ?? null,
     };
   }
 
-  /** Recomputes the status from payments and keeps the term in step. */
-  async function settle(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+  /**
+   * Recomputes the status from payments and keeps the term in step. A void invoice stays void,
+   * also one voided after `row` was read (a late online payment is still recorded on it), and
+   * its term is left alone: the term is scheduled again or belongs to the invoice re-issued for
+   * it (one live invoice per term).
+   */
+  async function refreshStatus(row: InvoiceRow): Promise<{ row: InvoiceRow; settled: number }> {
     const payments = await repo.paymentsOf(row.orgId, row.id);
+    const settled = payments.reduce((s, p) => s + p.amountReceived + p.pph23Withheld, 0);
+    if (row.status === "void") return { row, settled };
     const status = paymentStatus(row.total, payments);
-    const updated = (await repo.setInvoiceStatus(row.orgId, row.id, { status })) ?? row;
+    // Guarded: `row` may be stale, and a void committed since must not be overwritten.
+    const updated = await repo.setPaymentStatus(row.orgId, row.id, status);
+    if (!updated) {
+      return { row: (await repo.findInvoice(row.orgId, row.id)) ?? row, settled };
+    }
     if (row.termId) {
       await repo.setTermStatus(row.orgId, row.termId, status === "paid" ? "paid" : "invoiced");
     }
-    return present(caller, updated);
+    return { row: updated, settled };
+  }
+
+  async function settle(caller: Caller, row: InvoiceRow): Promise<InvoiceDetail> {
+    return present(caller, (await refreshStatus(row)).row);
   }
 
   async function draftFromTerm(
@@ -205,6 +241,18 @@ export function createInvoicesService(
       return present(caller, await mustFind(caller, id));
     },
 
+    /**
+     * For bukti potong, which outlives its project: billing managers also reach invoices of
+     * archived projects. No pay link there, as the public pay page does not open them.
+     */
+    async getIncludingArchived(caller: Caller, id: string): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const row = await repo.findInvoice(caller.orgId, id);
+      const project = row && (await repo.findProjectWithArchived(caller, row.projectId));
+      if (!row || !project) throw new AppError(404, INVOICE_MESSAGES.notFound);
+      return present(caller, row, { payLink: !project.archivedAt });
+    },
+
     async update(caller: Caller, id: string, body: UpdateInvoiceBody): Promise<InvoiceDetail> {
       requireBilling(caller);
       const current = await mustFind(caller, id);
@@ -262,6 +310,7 @@ export function createInvoicesService(
         issueDate,
         dueDate: current.dueDate ?? addDays(issueDate, profile.defaultDueDays),
         snapshot,
+        pph23Enabled: project.pph23Enabled,
         issuedBy: caller.userId,
       });
       if (!row) throw new AppError(422, INVOICE_MESSAGES.notDraft);
@@ -280,6 +329,29 @@ export function createInvoicesService(
         });
       }
       return present(caller, row);
+    },
+
+    /** Turns PPh 23 on or off on an issued invoice nobody has paid yet. */
+    async setPph23(caller: Caller, id: string, enabled: boolean): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      if (!PAYABLE.has(current.status)) throw new AppError(422, INVOICE_MESSAGES.pph23NotIssued);
+      if ((await repo.paymentsOf(caller.orgId, id)).length > 0) {
+        throw new AppError(422, INVOICE_MESSAGES.pph23Locked);
+      }
+      const row = await repo.updateInvoice(caller.orgId, id, current.status, {
+        pph23Enabled: enabled,
+      });
+      if (!row) throw new AppError(422, INVOICE_MESSAGES.pph23NotIssued);
+      return present(caller, row);
+    },
+
+    /** "Buat ulang link": the old pay link stops working at once. */
+    async rotatePayLink(caller: Caller, id: string): Promise<InvoiceDetail> {
+      requireBilling(caller);
+      const current = await mustFind(caller, id);
+      const row = await repo.bumpPayLinkVersion(caller.orgId, id);
+      return present(caller, row ?? current);
     },
 
     async void(caller: Caller, id: string): Promise<InvoiceDetail> {
@@ -325,12 +397,43 @@ export function createInvoicesService(
       return settle(caller, current);
     },
 
-    async removePayment(caller: Caller, id: string, paymentId: string): Promise<InvoiceDetail> {
+    /**
+     * After an online payment was recorded: the invoice's status and term, and what it now has
+     * settled. Null for an invoice of another org.
+     */
+    async refreshAfterPayment(
+      orgId: string,
+      id: string
+    ): Promise<{ row: InvoiceRow; settled: number } | null> {
+      const row = await repo.findInvoice(orgId, id);
+      return row ? refreshStatus(row) : null;
+    },
+
+    /**
+     * A manual payment is deleted. An online one is kept, marked as deleted with who and why.
+     */
+    async removePayment(
+      caller: Caller,
+      id: string,
+      paymentId: string,
+      reason?: string
+    ): Promise<InvoiceDetail> {
       requireBilling(caller);
       const current = await mustFind(caller, id);
-      if (!(await repo.deletePayment(caller.orgId, id, paymentId))) {
-        throw new AppError(404, INVOICE_MESSAGES.notFound);
+      // Already soft-deleted rows are not listed here: they are gone for this purpose.
+      const payment = (await repo.paymentsOf(caller.orgId, id)).find((p) => p.id === paymentId);
+      if (!payment) throw new AppError(404, INVOICE_MESSAGES.notFound);
+      let removed: boolean;
+      if (payment.source === "manual") {
+        removed = await repo.deletePayment(caller.orgId, id, paymentId);
+      } else {
+        if (!reason) throw new AppError(422, INVOICE_MESSAGES.reasonRequired);
+        removed = await repo.softDeletePayment(caller.orgId, id, paymentId, {
+          deletedBy: caller.userId,
+          deleteReason: reason,
+        });
       }
+      if (!removed) throw new AppError(404, INVOICE_MESSAGES.notFound);
       return settle(caller, current);
     },
   };

@@ -85,6 +85,8 @@ export const projects = pgTable(
     retainerAmount: bigint("retainer_amount", { mode: "number" }),
     /** Day of month (1-28) the retainer is billed. */
     retainerDay: integer("retainer_day"),
+    /** The client withholds PPh 23 on this project's invoices. */
+    pph23Enabled: boolean("pph23_enabled").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

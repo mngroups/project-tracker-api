@@ -22,6 +22,10 @@ export type EmailData =
       stage?: "due_soon" | "due_today" | "overdue";
       bank: Bank | null;
       href: string;
+      /** Set at send time when the client can pay online; goes with `amountDue`. */
+      payHref?: string;
+      /** What the pay link asks for: outstanding less PPh 23 still to be withheld. */
+      amountDue?: number;
     }
   | {
       kind: "weekly_summary";
@@ -61,6 +65,32 @@ export type EmailData =
       fromIntake: boolean;
       startDate: string | null;
       targetDate: string | null;
+      href: string;
+    }
+  | {
+      /** To billing staff: a client paid online (or a sandbox test payment went through). */
+      kind: "online_payment_received";
+      variant: "normal" | "sandbox";
+      projectName: string;
+      invoiceNumber: string;
+      amount: number;
+      paymentType: string;
+      orderId: string;
+      /** YYYY-MM-DD (Jakarta). */
+      paidOn: string;
+      href: string;
+    }
+  | {
+      /** To billing staff: online money needs a look (refund it in Midtrans, say). */
+      kind: "online_payment_alert";
+      variant: "overpaid" | "void" | "refunded";
+      projectName: string;
+      invoiceNumber: string;
+      amount: number;
+      paymentType: string;
+      orderId: string;
+      /** Midtrans' status, e.g. `refund` or `chargeback`. */
+      transactionStatus: string;
       href: string;
     };
 
@@ -297,6 +327,10 @@ function invoiceParts(
     html: `<p style="margin:20px 0 16px;font-size:13px;color:${MUTED}">&#128206; PDF invoice terlampir di email ini.</p>`,
     text: "PDF invoice terlampir di email ini.",
   });
+  if (d.payHref && d.amountDue) {
+    parts.push(button("Bayar online", d.payHref));
+    parts.push(para(`Bayar ${formatRupiah(d.amountDue)} langsung dari link ini`));
+  }
   parts.push(button("Lihat invoice", d.href));
   return parts;
 }
@@ -412,6 +446,83 @@ function projectParts(d: Extract<EmailData, { kind: "project_created" }>): Part[
   ];
 }
 
+type OnlinePaymentData = Extract<
+  EmailData,
+  { kind: "online_payment_received" | "online_payment_alert" }
+>;
+
+const PAYMENT_COPY: Record<
+  OnlinePaymentData["variant"],
+  {
+    subject: (d: OnlinePaymentData) => string;
+    badge: { text: string; tone: Tone };
+    lead: (d: OnlinePaymentData) => string;
+    next: string;
+  }
+> = {
+  normal: {
+    subject: (d) => `Pembayaran diterima: ${d.invoiceNumber} — ${formatRupiah(d.amount)}`,
+    badge: { text: "Lunas via Midtrans", tone: "info" },
+    lead: (d) =>
+      `Klien membayar invoice ${d.invoiceNumber} untuk project ${d.projectName} lewat Midtrans. Pembayarannya sudah tercatat.`,
+    next: "Tidak ada yang perlu dilakukan. Bukti potong PPh 23 (jika ada) bisa ditandai dari halaman invoice.",
+  },
+  sandbox: {
+    subject: (d) => `Pembayaran uji berhasil: ${d.invoiceNumber}`,
+    badge: { text: "MODE UJI — tidak ada uang sungguhan", tone: "warn" },
+    lead: (d) =>
+      `Pembayaran uji untuk invoice ${d.invoiceNumber} berhasil. Akun Midtrans masih memakai kunci sandbox, jadi invoice tidak berubah.`,
+    next: "Ganti ke kunci production di Pengaturan agar klien bisa membayar sungguhan.",
+  },
+  overpaid: {
+    subject: (d) => `Kelebihan bayar: ${d.invoiceNumber}`,
+    badge: { text: "Kelebihan bayar", tone: "danger" },
+    lead: (d) =>
+      `Pembayaran Midtrans masuk untuk invoice ${d.invoiceNumber} (${d.projectName}), padahal invoice ini sudah lunas. Pembayarannya tetap dicatat.`,
+    next: "Periksa pembayarannya, lalu kembalikan kelebihannya lewat dashboard Midtrans.",
+  },
+  void: {
+    subject: (d) => `Pembayaran masuk, invoice sudah dibatalkan: ${d.invoiceNumber}`,
+    badge: { text: "Invoice sudah dibatalkan", tone: "danger" },
+    lead: (d) =>
+      `Pembayaran Midtrans masuk untuk invoice ${d.invoiceNumber} (${d.projectName}) yang sudah dibatalkan. Pembayarannya dicatat, invoice tetap dibatalkan.`,
+    next: "Kembalikan dana lewat dashboard Midtrans, atau hubungi klien.",
+  },
+  refunded: {
+    subject: (d) => `Pembayaran Midtrans dikembalikan: ${d.invoiceNumber}`,
+    badge: { text: "Dikembalikan", tone: "warn" },
+    lead: (d) =>
+      `Midtrans melaporkan pembayaran invoice ${d.invoiceNumber} (${d.projectName}) dikembalikan atau di-chargeback. Invoice tidak diubah otomatis.`,
+    next: "Jika dananya memang kembali ke klien, hapus pembayaran Midtrans di invoice dengan alasannya.",
+  },
+};
+
+function onlinePaymentEmail(d: OnlinePaymentData, brand: EmailBrand): RenderedEmail {
+  const copy = PAYMENT_COPY[d.variant];
+  const details: [string, string][] = [
+    ["Invoice", d.invoiceNumber],
+    ["Project", d.projectName],
+    ["Metode", d.paymentType || "-"],
+    ["Order ID", d.orderId],
+    d.kind === "online_payment_received"
+      ? ["Tanggal bayar", formatTanggal(d.paidOn)]
+      : ["Status Midtrans", d.transactionStatus],
+  ];
+  return {
+    subject: copy.subject(d),
+    ...layout(brand, copy.subject(d), copy.lead(d), [
+      card({
+        label: "Jumlah",
+        value: formatRupiah(d.amount),
+        badge: copy.badge,
+        details: rows(details),
+      }),
+      para(copy.next),
+      button("Buka invoice", d.href),
+    ]),
+  };
+}
+
 /** Subject, HTML and plain text for one email. Copy is Indonesian. */
 export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
   switch (data.kind) {
@@ -511,5 +622,8 @@ export function renderEmail(data: EmailData, brand: EmailBrand): RenderedEmail {
           projectParts(data)
         ),
       };
+    case "online_payment_received":
+    case "online_payment_alert":
+      return onlinePaymentEmail(data, brand);
   }
 }

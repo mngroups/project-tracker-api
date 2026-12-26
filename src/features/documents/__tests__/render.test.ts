@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import sharp from "sharp";
 import type { InvoiceDetail, InvoiceSnapshot } from "../../billing/schema.js";
 import { DEFAULT_LAYOUT, renderInvoicePdf } from "../render.js";
@@ -42,6 +43,10 @@ function invoice(items: number): InvoiceDetail {
     ppn: 2_199_999,
     total: 22_199_999,
     ppn_enabled: true,
+    pph23_enabled: false,
+    pph23_expected: 0,
+    amount_due: 22_199_999,
+    pay_url: null,
     notes: "",
     settled: 0,
     items: Array.from({ length: items }, (_, i) => ({
@@ -58,7 +63,35 @@ function invoice(items: number): InvoiceDetail {
 
 const pages = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
 
+/** The drawn text, whitespace removed: inflate each stream and decode its hex strings. */
+function textOf(pdf: Buffer): string {
+  const streams = pdf.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g);
+  let out = "";
+  for (const [, body = ""] of streams) {
+    let ops: string;
+    try {
+      ops = inflateSync(Buffer.from(body, "latin1")).toString("latin1");
+    } catch {
+      continue;
+    }
+    for (const [, hex = ""] of ops.matchAll(/<([0-9a-fA-F]+)>/g)) {
+      out += Buffer.from(hex, "hex").toString("latin1");
+    }
+  }
+  return out.replace(/\s+/g, "");
+}
+
 describe("renderInvoicePdf", () => {
+  it("the PDF prints the PPh 23 line only when enabled", async () => {
+    const base = { ...invoice(1), subtotal: 10_000_000, total: 11_100_000 };
+    const render = async (inv: InvoiceDetail) =>
+      textOf(await renderInvoicePdf({ invoice: inv, snapshot, logo: null, background: null }));
+
+    const on = await render({ ...base, pph23_enabled: true, pph23_expected: 200_000 });
+    expect(on).toContain("BiladipotongPPh23(2%×subtotal):Rp200.000.Jumlahdibayar:Rp10.900.000");
+    expect(await render(base)).not.toContain("PPh23");
+  });
+
   it("renders on the letterhead with a logo", async () => {
     const background = existsSync(SAMPLE) ? readFileSync(SAMPLE) : null;
     const logo = await sharp({

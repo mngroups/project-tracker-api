@@ -5,13 +5,16 @@ import {
   emailOutbox,
   intakeLinks,
   intakes,
+  invoices,
   orgBillingProfiles,
   projects,
 } from "../../db/schema/index.js";
 import type { AuthDirectory } from "../../integrations/auth-directory.js";
 import { PERMISSIONS } from "../../permissions.js";
 import { formatWib } from "../calendar/slots.js";
+import { invoiceHref } from "./notifier.js";
 import { createEmailRepository, type NewEmail } from "./repository.js";
+import type { EmailData } from "./templates.js";
 
 type Log = { error(obj: object, msg: string): void };
 
@@ -30,6 +33,30 @@ const jakartaDate = (at: Date) =>
 export const intakeKey = (intakeId: string) => `intake:${intakeId}:submitted`;
 export const projectKey = (projectId: string) => `project:${projectId}:created`;
 
+type PaymentEmail = Extract<
+  EmailData,
+  { kind: "online_payment_received" | "online_payment_alert" }
+>;
+
+/** What happened to one online payment, for the billing staff email. */
+export type OnlinePaymentNotice = {
+  orgId: string;
+  invoiceId: string;
+  orderId: string;
+  amount: number;
+  paymentType: string;
+  transactionStatus: string;
+  /** YYYY-MM-DD (Jakarta). */
+  paidOn: string;
+} & (
+  | { kind: "online_payment_received"; variant: "normal" | "sandbox" }
+  | { kind: "online_payment_alert"; variant: "overpaid" | "void" | "refunded" }
+);
+
+/** One email per order and variant, however often Midtrans notifies. */
+export const onlinePaymentKey = (orderId: string, variant: string) =>
+  `midtrans:${orderId}:${variant}`;
+
 /** A row is announced once it is this young; older ones are left alone by the reconcile. */
 const RECONCILE_WINDOW_MS = 2 * 86_400_000;
 
@@ -42,8 +69,8 @@ const RECONCILE_WINDOW_MS = 2 * 86_400_000;
 export function createStaffNotifier(deps: StaffNotifierDeps) {
   const { db } = deps;
 
-  async function fromName(orgId: string, orgName = ""): Promise<string> {
-    const [profile] = await db
+  async function fromName(orgId: string, orgName = "", on: Db = db): Promise<string> {
+    const [profile] = await on
       .select({ issuerName: orgBillingProfiles.issuerName })
       .from(orgBillingProfiles)
       .where(eq(orgBillingProfiles.orgId, orgId))
@@ -131,6 +158,46 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
     };
   }
 
+  async function paymentEmail(
+    on: Db,
+    n: OnlinePaymentNotice,
+    recipients: string[]
+  ): Promise<NewEmail | null> {
+    const [row] = await on
+      .select({ number: invoices.number, projectId: invoices.projectId, name: projects.name })
+      .from(invoices)
+      .innerJoin(projects, and(eq(projects.orgId, n.orgId), eq(projects.id, invoices.projectId)))
+      .where(and(eq(invoices.orgId, n.orgId), eq(invoices.id, n.invoiceId)))
+      .limit(1);
+    if (!row) return null;
+    const common = {
+      projectName: row.name,
+      invoiceNumber: row.number ?? "-",
+      amount: n.amount,
+      paymentType: n.paymentType,
+      orderId: n.orderId,
+      href: invoiceHref(deps.appUrl, row.projectId, n.invoiceId),
+    };
+    const data: PaymentEmail =
+      n.kind === "online_payment_received"
+        ? { kind: n.kind, variant: n.variant, paidOn: n.paidOn, ...common }
+        : { kind: n.kind, variant: n.variant, transactionStatus: n.transactionStatus, ...common };
+    return {
+      orgId: n.orgId,
+      projectId: row.projectId,
+      kind: n.kind,
+      dedupeKey: onlinePaymentKey(n.orderId, n.variant),
+      recipients,
+      data: {
+        ...data,
+        fromName: await fromName(n.orgId, "", on),
+        replyTo: null,
+        invoiceId: n.invoiceId,
+        projectId: row.projectId,
+      },
+    };
+  }
+
   async function run(ids: Record<string, string>, build: () => Promise<NewEmail | null>) {
     try {
       const row = await build();
@@ -154,6 +221,30 @@ export function createStaffNotifier(deps: StaffNotifierDeps) {
           orgSlug: caller.orgSlug,
         })
       );
+    },
+
+    /**
+     * Queues the billing staff email about an online payment on `on` (a transaction's
+     * connection) and returns the new row ids for the caller to send after commit. A failed
+     * directory lookup is logged and skips the email; a DB error is thrown, so the transaction
+     * it runs in fails as a whole instead of committing half (Postgres would roll it back on
+     * COMMIT without telling).
+     */
+    async onlinePayment(notice: OnlinePaymentNotice, on: Db): Promise<string[]> {
+      let recipients: string[];
+      try {
+        recipients = (await deps.directory.staffWith(notice.orgId, PERMISSIONS.billingManage)).map(
+          (m) => m.email
+        );
+      } catch (err) {
+        deps.log.error(
+          { orderId: notice.orderId, err: (err as Error).name },
+          "staff email enqueue failed"
+        );
+        return [];
+      }
+      const row = await paymentEmail(on, notice, recipients);
+      return row ? createEmailRepository(on).enqueue([row]) : [];
     },
 
     /**

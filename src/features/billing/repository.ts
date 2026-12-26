@@ -1,4 +1,19 @@
-import { and, asc, eq, getTableColumns, isNull, lte, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  isNull,
+  lt,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../../db/client.js";
 import {
   type BillingProfileRow,
@@ -17,6 +32,7 @@ import {
 } from "../../db/schema/index.js";
 import { nextNumber } from "../documents/numbering.js";
 import { isUniqueViolation } from "../projects/repository.js";
+import { type ScopeCaller, visibleProjects } from "../projects/scope.js";
 import type { TermDraft } from "./presets.js";
 
 export type NewProfile = Omit<
@@ -28,6 +44,7 @@ export type ProjectBillingValues = Partial<
     ProjectRow,
     | "contractValue"
     | "ppnEnabled"
+    | "pph23Enabled"
     | "paymentScheme"
     | "billingName"
     | "billingAddress"
@@ -48,10 +65,23 @@ export type NewPayment = Omit<
   "id" | "orgId" | "invoiceId" | "createdAt"
 >;
 
+export type PaymentSlip = Pick<
+  InvoicePaymentRow,
+  "pph23SlipReceivedAt" | "pph23SlipMarkedBy" | "pph23SlipAttachmentId"
+>;
+export type SlipFilter = {
+  missingOnly: boolean;
+  /** `paid_on` range: `from` included, `before` excluded. */
+  from?: string;
+  before?: string;
+  offset: number;
+  limit: number;
+};
+
 // Fully qualified: in a single-table select Drizzle prints `${invoices.id}` as a bare "id",
 // which inside this subquery would bind to invoice_payments.id.
 const settledSql =
-  sql<number>`coalesce((select sum(p.amount_received + p.pph23_withheld) from invoice_payments p where p.invoice_id = "invoices"."id"), 0)::bigint`.mapWith(
+  sql<number>`coalesce((select sum(p.amount_received + p.pph23_withheld) from invoice_payments p where p.invoice_id = "invoices"."id" and p.deleted_at is null), 0)::bigint`.mapWith(
     Number
   );
 
@@ -95,6 +125,24 @@ export function createBillingRepository(db: Db) {
       .returning();
   };
 
+  const selectPayments = (
+    orgId: string,
+    invoiceId: string,
+    extra?: SQL
+  ): Promise<InvoicePaymentRow[]> =>
+    db
+      .select()
+      .from(invoicePayments)
+      .where(and(eq(invoicePayments.orgId, orgId), eq(invoicePayments.invoiceId, invoiceId), extra))
+      .orderBy(asc(invoicePayments.paidOn), asc(invoicePayments.createdAt));
+
+  const paymentWhere = (orgId: string, invoiceId: string, id: string) =>
+    and(
+      eq(invoicePayments.orgId, orgId),
+      eq(invoicePayments.invoiceId, invoiceId),
+      eq(invoicePayments.id, id)
+    );
+
   return {
     async getProfile(orgId: string): Promise<BillingProfileRow | null> {
       const [row] = await db
@@ -133,6 +181,25 @@ export function createBillingRepository(db: Db) {
         .select()
         .from(projects)
         .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId)))
+        .limit(1);
+      return row ?? null;
+    },
+
+    /** Like the projects repository's `findProject`, but archived projects are found too. */
+    async findProjectWithArchived(
+      caller: ScopeCaller & { orgId: string },
+      projectId: string
+    ): Promise<ProjectRow | null> {
+      const [row] = await db
+        .select()
+        .from(projects)
+        .where(
+          and(
+            eq(projects.orgId, caller.orgId),
+            eq(projects.id, projectId),
+            visibleProjects(caller, projects.id)
+          )
+        )
         .limit(1);
       return row ?? null;
     },
@@ -298,13 +365,13 @@ export function createBillingRepository(db: Db) {
         .orderBy(asc(invoiceItems.position));
     },
 
-    paymentsOf(orgId: string, invoiceId: string): Promise<InvoicePaymentRow[]> {
-      return db
-        .select()
-        .from(invoicePayments)
-        .where(and(eq(invoicePayments.orgId, orgId), eq(invoicePayments.invoiceId, invoiceId)))
-        .orderBy(asc(invoicePayments.paidOn), asc(invoicePayments.createdAt));
-    },
+    /** The payments that count: soft-deleted rows are left out. */
+    paymentsOf: (orgId: string, invoiceId: string): Promise<InvoicePaymentRow[]> =>
+      selectPayments(orgId, invoiceId, isNull(invoicePayments.deletedAt)),
+
+    /** Every payment row, soft-deleted ones included, for display. */
+    allPaymentsOf: (orgId: string, invoiceId: string): Promise<InvoicePaymentRow[]> =>
+      selectPayments(orgId, invoiceId),
 
     /** Updates an invoice only while it still has status `from` (guards concurrent edits). */
     async updateInvoice(
@@ -423,18 +490,111 @@ export function createBillingRepository(db: Db) {
       await db.insert(invoicePayments).values({ ...values, orgId, invoiceId });
     },
 
+    /** Hard delete, for manual payments only: an online payment's row is never removed. */
     async deletePayment(orgId: string, invoiceId: string, id: string): Promise<boolean> {
       const rows = await db
         .delete(invoicePayments)
-        .where(
-          and(
-            eq(invoicePayments.orgId, orgId),
-            eq(invoicePayments.invoiceId, invoiceId),
-            eq(invoicePayments.id, id)
-          )
-        )
+        .where(and(paymentWhere(orgId, invoiceId, id), eq(invoicePayments.source, "manual")))
         .returning();
       return rows.length > 0;
+    },
+
+    /** False when the payment is already soft-deleted. */
+    async softDeletePayment(
+      orgId: string,
+      invoiceId: string,
+      id: string,
+      deletion: { deletedBy: string; deleteReason: string }
+    ): Promise<boolean> {
+      const rows = await db
+        .update(invoicePayments)
+        .set({ ...deletion, deletedAt: new Date() })
+        .where(and(paymentWhere(orgId, invoiceId, id), isNull(invoicePayments.deletedAt)))
+        .returning();
+      return rows.length > 0;
+    },
+
+    async setPaymentSlip(
+      orgId: string,
+      invoiceId: string,
+      id: string,
+      slip: PaymentSlip
+    ): Promise<void> {
+      await db
+        .update(invoicePayments)
+        .set(slip)
+        .where(paymentWhere(orgId, invoiceId, id));
+    },
+
+    /**
+     * Payments that withheld PPh 23, newest first, soft-deleted ones left out. Archived projects
+     * are included: every withholding is still to be claimed as tax credit.
+     */
+    async listSlips(caller: ScopeCaller & { orgId: string }, f: SlipFilter) {
+      const where = and(
+        eq(invoicePayments.orgId, caller.orgId),
+        gt(invoicePayments.pph23Withheld, 0),
+        isNull(invoicePayments.deletedAt),
+        f.missingOnly ? isNull(invoicePayments.pph23SlipReceivedAt) : undefined,
+        f.from ? gte(invoicePayments.paidOn, f.from) : undefined,
+        f.before ? lt(invoicePayments.paidOn, f.before) : undefined,
+        visibleProjects(caller, projects.id)
+      );
+      const [rows, [total]] = await Promise.all([
+        db
+          .select({
+            payment: invoicePayments,
+            invoice: invoices,
+            projectName: projects.name,
+            projectArchivedAt: projects.archivedAt,
+            billingName: projects.billingName,
+          })
+          .from(invoicePayments)
+          .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
+          .innerJoin(projects, eq(projects.id, invoices.projectId))
+          .where(where)
+          .orderBy(
+            desc(invoicePayments.paidOn),
+            desc(invoicePayments.createdAt),
+            desc(invoicePayments.id)
+          )
+          .offset(f.offset)
+          .limit(f.limit),
+        db
+          .select({ n: count() })
+          .from(invoicePayments)
+          .innerJoin(invoices, eq(invoices.id, invoicePayments.invoiceId))
+          .innerJoin(projects, eq(projects.id, invoices.projectId))
+          .where(where),
+      ]);
+      return { rows, total: total?.n ?? 0 };
+    },
+
+    /** Revokes the pay link: the token derives from the version, so its hash goes too. */
+    async bumpPayLinkVersion(orgId: string, id: string): Promise<InvoiceRow | null> {
+      const [row] = await db
+        .update(invoices)
+        .set({ payLinkVersion: sql`${invoices.payLinkVersion} + 1`, payTokenHash: null })
+        .where(and(eq(invoices.orgId, orgId), eq(invoices.id, id)))
+        .returning();
+      return row ?? null;
+    },
+
+    /**
+     * A payment status, only while the invoice is not void: a void committed meanwhile wins.
+     * Null when it is void (or not this org's).
+     */
+    async setPaymentStatus(
+      orgId: string,
+      id: string,
+      status: "issued" | "partially_paid" | "paid"
+    ): Promise<InvoiceRow | null> {
+      const [row] = await db
+        .update(invoices)
+        .set({ status })
+        .where(and(eq(invoices.orgId, orgId), eq(invoices.id, id), ne(invoices.status, "void")))
+        .returning();
+      return row ?? null;
     },
 
     async setInvoiceStatus(

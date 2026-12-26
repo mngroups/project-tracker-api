@@ -104,6 +104,7 @@ async function draftInvoice(): Promise<{ projectId: string; invoiceId: string }>
   await call(pm, "PUT", `/v1/projects/${projectId}/billing`, {
     contract_value: 10_000_000,
     ppn_enabled: false,
+    pph23_enabled: false,
     billing_name: "PT Klien",
     billing_address: "Jl. Klien",
     billing_npwp: null,

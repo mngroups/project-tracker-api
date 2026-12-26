@@ -8477,6 +8477,9 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
                         "payment_scheme": {
                           "nullable": true,
                           "type": "string",
@@ -8710,6 +8713,7 @@
                       "required": [
                         "contract_value",
                         "ppn_enabled",
+                        "pph23_enabled",
                         "payment_scheme",
                         "billing",
                         "retainer",
@@ -8749,6 +8753,9 @@
                     "maximum": 9007199254740991
                   },
                   "ppn_enabled": {
+                    "type": "boolean"
+                  },
+                  "pph23_enabled": {
                     "type": "boolean"
                   },
                   "billing_name": {
@@ -8831,6 +8838,9 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
                         "payment_scheme": {
                           "nullable": true,
                           "type": "string",
@@ -9064,6 +9074,7 @@
                       "required": [
                         "contract_value",
                         "ppn_enabled",
+                        "pph23_enabled",
                         "payment_scheme",
                         "billing",
                         "retainer",
@@ -9310,6 +9321,9 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
                         "payment_scheme": {
                           "nullable": true,
                           "type": "string",
@@ -9543,6 +9557,7 @@
                       "required": [
                         "contract_value",
                         "ppn_enabled",
+                        "pph23_enabled",
                         "payment_scheme",
                         "billing",
                         "retainer",
@@ -9668,6 +9683,9 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
                         "payment_scheme": {
                           "nullable": true,
                           "type": "string",
@@ -9901,6 +9919,7 @@
                       "required": [
                         "contract_value",
                         "ppn_enabled",
+                        "pph23_enabled",
                         "payment_scheme",
                         "billing",
                         "retainer",
@@ -10029,6 +10048,9 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
                         "payment_scheme": {
                           "nullable": true,
                           "type": "string",
@@ -10262,6 +10284,7 @@
                       "required": [
                         "contract_value",
                         "ppn_enabled",
+                        "pph23_enabled",
                         "payment_scheme",
                         "billing",
                         "retainer",
@@ -10344,6 +10367,9 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
                         "payment_scheme": {
                           "nullable": true,
                           "type": "string",
@@ -10577,6 +10603,7 @@
                       "required": [
                         "contract_value",
                         "ppn_enabled",
+                        "pph23_enabled",
                         "payment_scheme",
                         "billing",
                         "retainer",
@@ -10714,6 +10741,19 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "notes": {
                           "type": "string"
                         },
@@ -10778,6 +10818,29 @@
                               "recorded_by_name": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
@@ -10786,7 +10849,12 @@
                               "amount_received",
                               "pph23_withheld",
                               "reference",
-                              "recorded_by_name"
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
                             ],
                             "additionalProperties": false
                           }
@@ -11047,6 +11115,10 @@
                         "dpp",
                         "ppn",
                         "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
                         "notes",
                         "items",
                         "payments",
@@ -11171,6 +11243,19 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "notes": {
                           "type": "string"
                         },
@@ -11235,6 +11320,29 @@
                               "recorded_by_name": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
@@ -11243,7 +11351,12 @@
                               "amount_received",
                               "pph23_withheld",
                               "reference",
-                              "recorded_by_name"
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
                             ],
                             "additionalProperties": false
                           }
@@ -11504,6 +11617,10 @@
                         "dpp",
                         "ppn",
                         "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
                         "notes",
                         "items",
                         "payments",
@@ -11684,6 +11801,19 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "notes": {
                           "type": "string"
                         },
@@ -11748,6 +11878,29 @@
                               "recorded_by_name": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
@@ -11756,7 +11909,12 @@
                               "amount_received",
                               "pph23_withheld",
                               "reference",
-                              "recorded_by_name"
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
                             ],
                             "additionalProperties": false
                           }
@@ -12017,6 +12175,10 @@
                         "dpp",
                         "ppn",
                         "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
                         "notes",
                         "items",
                         "payments",
@@ -12158,6 +12320,19 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "notes": {
                           "type": "string"
                         },
@@ -12222,6 +12397,29 @@
                               "recorded_by_name": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
@@ -12230,7 +12428,12 @@
                               "amount_received",
                               "pph23_withheld",
                               "reference",
-                              "recorded_by_name"
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
                             ],
                             "additionalProperties": false
                           }
@@ -12491,6 +12694,1032 @@
                         "dpp",
                         "ppn",
                         "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
+                        "notes",
+                        "items",
+                        "payments",
+                        "snapshot"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{id}/pph23": {
+      "patch": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "number": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "issued",
+                            "partially_paid",
+                            "paid",
+                            "void"
+                          ]
+                        },
+                        "term_id": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "issue_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "due_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "settled": {
+                          "type": "number"
+                        },
+                        "project_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "subtotal": {
+                          "type": "number"
+                        },
+                        "dpp": {
+                          "type": "number"
+                        },
+                        "ppn": {
+                          "type": "number"
+                        },
+                        "ppn_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "qty": {
+                                "type": "number"
+                              },
+                              "unit_price": {
+                                "type": "number"
+                              },
+                              "amount": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "description",
+                              "qty",
+                              "unit_price",
+                              "amount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "payments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "paid_on": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "amount_received": {
+                                "type": "number"
+                              },
+                              "pph23_withheld": {
+                                "type": "number"
+                              },
+                              "reference": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "recorded_by_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "paid_on",
+                              "amount_received",
+                              "pph23_withheld",
+                              "reference",
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "snapshot": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "issuer": {
+                              "type": "object",
+                              "properties": {
+                                "issuer_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "issuer_address": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                "issuer_npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_phone": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "bank_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "bank_account": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 50
+                                },
+                                "bank_holder": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "invoice_prefix": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9-]{1,20}$"
+                                },
+                                "default_due_days": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 365
+                                },
+                                "footer_note": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                }
+                              },
+                              "required": [
+                                "issuer_name",
+                                "issuer_address",
+                                "issuer_npwp",
+                                "issuer_phone",
+                                "issuer_email",
+                                "bank_name",
+                                "bank_account",
+                                "bank_holder",
+                                "invoice_prefix",
+                                "default_due_days",
+                                "footer_note"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "client": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "address": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "address",
+                                "npwp",
+                                "email"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "project": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "org": {
+                              "type": "object",
+                              "properties": {
+                                "slug": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "slug",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "letterhead": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "s3Key": {
+                                  "type": "string"
+                                },
+                                "layout": {
+                                  "type": "object",
+                                  "properties": {
+                                    "logo": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 210
+                                        },
+                                        "y": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 297
+                                        },
+                                        "maxHeight": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 100
+                                        },
+                                        "maxWidth": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "maxHeight",
+                                        "maxWidth"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "content": {
+                                      "type": "object",
+                                      "properties": {
+                                        "top": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "bottom": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "left": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        },
+                                        "right": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        }
+                                      },
+                                      "required": [
+                                        "top",
+                                        "bottom",
+                                        "left",
+                                        "right"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "logoFirstPageOnly": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "logo",
+                                    "content",
+                                    "logoFirstPageOnly"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "s3Key",
+                                "layout"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "issuer",
+                            "client",
+                            "project",
+                            "org",
+                            "letterhead"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status",
+                        "term_id",
+                        "issue_date",
+                        "due_date",
+                        "total",
+                        "settled",
+                        "project_id",
+                        "subtotal",
+                        "dpp",
+                        "ppn",
+                        "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
+                        "notes",
+                        "items",
+                        "payments",
+                        "snapshot"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{id}/pay-link/rotate": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "number": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "issued",
+                            "partially_paid",
+                            "paid",
+                            "void"
+                          ]
+                        },
+                        "term_id": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "issue_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "due_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "settled": {
+                          "type": "number"
+                        },
+                        "project_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "subtotal": {
+                          "type": "number"
+                        },
+                        "dpp": {
+                          "type": "number"
+                        },
+                        "ppn": {
+                          "type": "number"
+                        },
+                        "ppn_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "qty": {
+                                "type": "number"
+                              },
+                              "unit_price": {
+                                "type": "number"
+                              },
+                              "amount": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "description",
+                              "qty",
+                              "unit_price",
+                              "amount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "payments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "paid_on": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "amount_received": {
+                                "type": "number"
+                              },
+                              "pph23_withheld": {
+                                "type": "number"
+                              },
+                              "reference": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "recorded_by_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "paid_on",
+                              "amount_received",
+                              "pph23_withheld",
+                              "reference",
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "snapshot": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "issuer": {
+                              "type": "object",
+                              "properties": {
+                                "issuer_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "issuer_address": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                "issuer_npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_phone": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "bank_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "bank_account": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 50
+                                },
+                                "bank_holder": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "invoice_prefix": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9-]{1,20}$"
+                                },
+                                "default_due_days": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 365
+                                },
+                                "footer_note": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                }
+                              },
+                              "required": [
+                                "issuer_name",
+                                "issuer_address",
+                                "issuer_npwp",
+                                "issuer_phone",
+                                "issuer_email",
+                                "bank_name",
+                                "bank_account",
+                                "bank_holder",
+                                "invoice_prefix",
+                                "default_due_days",
+                                "footer_note"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "client": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "address": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "address",
+                                "npwp",
+                                "email"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "project": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "org": {
+                              "type": "object",
+                              "properties": {
+                                "slug": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "slug",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "letterhead": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "s3Key": {
+                                  "type": "string"
+                                },
+                                "layout": {
+                                  "type": "object",
+                                  "properties": {
+                                    "logo": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 210
+                                        },
+                                        "y": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 297
+                                        },
+                                        "maxHeight": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 100
+                                        },
+                                        "maxWidth": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "maxHeight",
+                                        "maxWidth"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "content": {
+                                      "type": "object",
+                                      "properties": {
+                                        "top": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "bottom": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "left": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        },
+                                        "right": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        }
+                                      },
+                                      "required": [
+                                        "top",
+                                        "bottom",
+                                        "left",
+                                        "right"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "logoFirstPageOnly": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "logo",
+                                    "content",
+                                    "logoFirstPageOnly"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "s3Key",
+                                "layout"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "issuer",
+                            "client",
+                            "project",
+                            "org",
+                            "letterhead"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status",
+                        "term_id",
+                        "issue_date",
+                        "due_date",
+                        "total",
+                        "settled",
+                        "project_id",
+                        "subtotal",
+                        "dpp",
+                        "ppn",
+                        "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
                         "notes",
                         "items",
                         "payments",
@@ -12615,6 +13844,19 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "notes": {
                           "type": "string"
                         },
@@ -12679,6 +13921,29 @@
                               "recorded_by_name": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
@@ -12687,7 +13952,12 @@
                               "amount_received",
                               "pph23_withheld",
                               "reference",
-                              "recorded_by_name"
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
                             ],
                             "additionalProperties": false
                           }
@@ -12948,6 +14218,10 @@
                         "dpp",
                         "ppn",
                         "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
                         "notes",
                         "items",
                         "payments",
@@ -13109,6 +14383,19 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "notes": {
                           "type": "string"
                         },
@@ -13173,6 +14460,29 @@
                               "recorded_by_name": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
@@ -13181,7 +14491,12 @@
                               "amount_received",
                               "pph23_withheld",
                               "reference",
-                              "recorded_by_name"
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
                             ],
                             "additionalProperties": false
                           }
@@ -13442,6 +14757,10 @@
                         "dpp",
                         "ppn",
                         "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
                         "notes",
                         "items",
                         "payments",
@@ -13465,6 +14784,1063 @@
       }
     },
     "/v1/invoices/{id}/payments/{pid}": {
+      "delete": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "pid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "number": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "issued",
+                            "partially_paid",
+                            "paid",
+                            "void"
+                          ]
+                        },
+                        "term_id": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "issue_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "due_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "settled": {
+                          "type": "number"
+                        },
+                        "project_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "subtotal": {
+                          "type": "number"
+                        },
+                        "dpp": {
+                          "type": "number"
+                        },
+                        "ppn": {
+                          "type": "number"
+                        },
+                        "ppn_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "qty": {
+                                "type": "number"
+                              },
+                              "unit_price": {
+                                "type": "number"
+                              },
+                              "amount": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "description",
+                              "qty",
+                              "unit_price",
+                              "amount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "payments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "paid_on": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "amount_received": {
+                                "type": "number"
+                              },
+                              "pph23_withheld": {
+                                "type": "number"
+                              },
+                              "reference": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "recorded_by_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "paid_on",
+                              "amount_received",
+                              "pph23_withheld",
+                              "reference",
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "snapshot": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "issuer": {
+                              "type": "object",
+                              "properties": {
+                                "issuer_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "issuer_address": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                "issuer_npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_phone": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "bank_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "bank_account": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 50
+                                },
+                                "bank_holder": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "invoice_prefix": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9-]{1,20}$"
+                                },
+                                "default_due_days": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 365
+                                },
+                                "footer_note": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                }
+                              },
+                              "required": [
+                                "issuer_name",
+                                "issuer_address",
+                                "issuer_npwp",
+                                "issuer_phone",
+                                "issuer_email",
+                                "bank_name",
+                                "bank_account",
+                                "bank_holder",
+                                "invoice_prefix",
+                                "default_due_days",
+                                "footer_note"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "client": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "address": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "address",
+                                "npwp",
+                                "email"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "project": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "org": {
+                              "type": "object",
+                              "properties": {
+                                "slug": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "slug",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "letterhead": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "s3Key": {
+                                  "type": "string"
+                                },
+                                "layout": {
+                                  "type": "object",
+                                  "properties": {
+                                    "logo": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 210
+                                        },
+                                        "y": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 297
+                                        },
+                                        "maxHeight": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 100
+                                        },
+                                        "maxWidth": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "maxHeight",
+                                        "maxWidth"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "content": {
+                                      "type": "object",
+                                      "properties": {
+                                        "top": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "bottom": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "left": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        },
+                                        "right": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        }
+                                      },
+                                      "required": [
+                                        "top",
+                                        "bottom",
+                                        "left",
+                                        "right"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "logoFirstPageOnly": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "logo",
+                                    "content",
+                                    "logoFirstPageOnly"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "s3Key",
+                                "layout"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "issuer",
+                            "client",
+                            "project",
+                            "org",
+                            "letterhead"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status",
+                        "term_id",
+                        "issue_date",
+                        "due_date",
+                        "total",
+                        "settled",
+                        "project_id",
+                        "subtotal",
+                        "dpp",
+                        "ppn",
+                        "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
+                        "notes",
+                        "items",
+                        "payments",
+                        "snapshot"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{id}/payments/{pid}/pph23-slip": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "attachment_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "pid",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "number": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "issued",
+                            "partially_paid",
+                            "paid",
+                            "void"
+                          ]
+                        },
+                        "term_id": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "issue_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "due_date": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "settled": {
+                          "type": "number"
+                        },
+                        "project_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "subtotal": {
+                          "type": "number"
+                        },
+                        "dpp": {
+                          "type": "number"
+                        },
+                        "ppn": {
+                          "type": "number"
+                        },
+                        "ppn_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "qty": {
+                                "type": "number"
+                              },
+                              "unit_price": {
+                                "type": "number"
+                              },
+                              "amount": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "description",
+                              "qty",
+                              "unit_price",
+                              "amount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "payments": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "paid_on": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "amount_received": {
+                                "type": "number"
+                              },
+                              "pph23_withheld": {
+                                "type": "number"
+                              },
+                              "reference": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "recorded_by_name": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "paid_on",
+                              "amount_received",
+                              "pph23_withheld",
+                              "reference",
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "snapshot": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "issuer": {
+                              "type": "object",
+                              "properties": {
+                                "issuer_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "issuer_address": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                "issuer_npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_phone": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "issuer_email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "bank_name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "bank_account": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 50
+                                },
+                                "bank_holder": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 150
+                                },
+                                "invoice_prefix": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9-]{1,20}$"
+                                },
+                                "default_due_days": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 365
+                                },
+                                "footer_note": {
+                                  "type": "string",
+                                  "maxLength": 500
+                                }
+                              },
+                              "required": [
+                                "issuer_name",
+                                "issuer_address",
+                                "issuer_npwp",
+                                "issuer_phone",
+                                "issuer_email",
+                                "bank_name",
+                                "bank_account",
+                                "bank_holder",
+                                "invoice_prefix",
+                                "default_due_days",
+                                "footer_note"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "client": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "address": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "npwp": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "email": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "address",
+                                "npwp",
+                                "email"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "project": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "org": {
+                              "type": "object",
+                              "properties": {
+                                "slug": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "slug",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "letterhead": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "s3Key": {
+                                  "type": "string"
+                                },
+                                "layout": {
+                                  "type": "object",
+                                  "properties": {
+                                    "logo": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 210
+                                        },
+                                        "y": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 297
+                                        },
+                                        "maxHeight": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 100
+                                        },
+                                        "maxWidth": {
+                                          "type": "number",
+                                          "minimum": 1,
+                                          "maximum": 200
+                                        }
+                                      },
+                                      "required": [
+                                        "x",
+                                        "y",
+                                        "maxHeight",
+                                        "maxWidth"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "content": {
+                                      "type": "object",
+                                      "properties": {
+                                        "top": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "bottom": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 150
+                                        },
+                                        "left": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        },
+                                        "right": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 80
+                                        }
+                                      },
+                                      "required": [
+                                        "top",
+                                        "bottom",
+                                        "left",
+                                        "right"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "logoFirstPageOnly": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "logo",
+                                    "content",
+                                    "logoFirstPageOnly"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "s3Key",
+                                "layout"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "issuer",
+                            "client",
+                            "project",
+                            "org",
+                            "letterhead"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "status",
+                        "term_id",
+                        "issue_date",
+                        "due_date",
+                        "total",
+                        "settled",
+                        "project_id",
+                        "subtotal",
+                        "dpp",
+                        "ppn",
+                        "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
+                        "notes",
+                        "items",
+                        "payments",
+                        "snapshot"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "parameters": [
           {
@@ -13576,6 +15952,19 @@
                         "ppn_enabled": {
                           "type": "boolean"
                         },
+                        "pph23_enabled": {
+                          "type": "boolean"
+                        },
+                        "pph23_expected": {
+                          "type": "number"
+                        },
+                        "amount_due": {
+                          "type": "number"
+                        },
+                        "pay_url": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "notes": {
                           "type": "string"
                         },
@@ -13640,6 +16029,29 @@
                               "recorded_by_name": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "deleted": {
+                                "type": "boolean"
+                              },
+                              "delete_reason": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "pph23_slip_received": {
+                                "type": "boolean"
+                              },
+                              "pph23_slip_attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
@@ -13648,7 +16060,12 @@
                               "amount_received",
                               "pph23_withheld",
                               "reference",
-                              "recorded_by_name"
+                              "recorded_by_name",
+                              "source",
+                              "deleted",
+                              "delete_reason",
+                              "pph23_slip_received",
+                              "pph23_slip_attachment_id"
                             ],
                             "additionalProperties": false
                           }
@@ -13909,10 +16326,470 @@
                         "dpp",
                         "ppn",
                         "ppn_enabled",
+                        "pph23_enabled",
+                        "pph23_expected",
+                        "amount_due",
+                        "pay_url",
                         "notes",
                         "items",
                         "payments",
                         "snapshot"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pph23-slips": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "default": "missing",
+              "type": "string",
+              "enum": [
+                "missing",
+                "all"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "payment_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "invoice_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "invoice_number": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "project_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "project_name": {
+                                "type": "string"
+                              },
+                              "project_archived": {
+                                "type": "boolean"
+                              },
+                              "client_name": {
+                                "type": "string"
+                              },
+                              "pph23_withheld": {
+                                "type": "number"
+                              },
+                              "paid_on": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "midtrans"
+                                ]
+                              },
+                              "received": {
+                                "type": "boolean"
+                              },
+                              "attachment_id": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            },
+                            "required": [
+                              "payment_id",
+                              "invoice_id",
+                              "invoice_number",
+                              "project_id",
+                              "project_name",
+                              "project_archived",
+                              "client_name",
+                              "pph23_withheld",
+                              "paid_on",
+                              "source",
+                              "received",
+                              "attachment_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total",
+                        "page"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payment-gateway": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "connected": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "mode": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "sandbox",
+                            "production"
+                          ]
+                        },
+                        "client_key": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "connected_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "webhook_url": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "connected",
+                        "enabled",
+                        "mode",
+                        "client_key",
+                        "connected_at",
+                        "webhook_url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "server_key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "signature_key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "client_key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "server_key",
+                  "signature_key",
+                  "client_key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "connected": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "mode": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "sandbox",
+                            "production"
+                          ]
+                        },
+                        "client_key": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "connected_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "webhook_url": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "connected",
+                        "enabled",
+                        "mode",
+                        "client_key",
+                        "connected_at",
+                        "webhook_url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "connected": {
+                          "type": "boolean"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "mode": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "sandbox",
+                            "production"
+                          ]
+                        },
+                        "client_key": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "connected_at": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "webhook_url": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "connected",
+                        "enabled",
+                        "mode",
+                        "client_key",
+                        "connected_at",
+                        "webhook_url"
                       ],
                       "additionalProperties": false
                     }
